@@ -363,33 +363,12 @@ export const App: React.FC = () => {
           return Promise.resolve(true);
         }
       },
-      onDragEnd: async (activeId, overId, parentId, delta) => {
+      onDragEnd: async (activeId, overId, destinationId, delta) => {
         const activeInfo = findItemLocation(activeId, state.partitions);
         const overInfo = findItemLocation(overId, state.partitions);
-        const parentInfo = findItemLocation(parentId, state.partitions);
+        const destInfo = findItemLocation(destinationId, state.partitions);
 
-        // console.log('\n\n\n');
-
-        // console.log(
-        //   'ACTIVE',
-        //   ` - '${activeInfo?.label}', order: ${activeInfo?.order}, partition: ${activeInfo?.partitionId}`,
-        //   `\n\t[${activeInfo?.type}] ${activeId}`,
-        // );
-        // console.log(
-        //   'OVER',
-        //   ` - '${overInfo?.label}', order: ${overInfo?.order}, partition: ${overInfo?.partitionId}`,
-        //   `\n\t[${overInfo?.type}] ${overId}`,
-        // );
-        // console.log(
-        //   'PARENT',
-        //   ` - '${parentInfo?.label}', order: ${parentInfo?.order}, partition: ${parentInfo?.partitionId}`,
-        //   `\n\t'[${parentInfo?.type}] ${parentId}`,
-        // );
-        // console.log('DELTA', delta);
-
-        // console.log('----------------------');
-
-        const isTopLevelResult = parentId === null;
+        const isTopLevelResult = destinationId === null;
         const isActivePartition =
           state.partitions?.some((p) => p.id === activeId) ?? false;
 
@@ -418,14 +397,14 @@ export const App: React.FC = () => {
             await loadHeaders();
           } else {
             // Partition demotion
-            const overIndex = getIndex(state.partitions, parentId, overId);
+            const overIndex = getIndex(state.partitions, destinationId, overId);
             const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
 
             let order = overIndex + adjust;
 
             if (overIndex < 0) {
               const parentPartition = findItemLocation(
-                parentId,
+                destinationId,
                 state.partitions,
               );
               const overPartition = findItemLocation(overId, state.partitions);
@@ -445,7 +424,7 @@ export const App: React.FC = () => {
                 // This can occur when a node is being dragged upward and is also
                 //  being introduce to a new partition as the last child
                 // console.log('LAST INDEX', order);
-                order = getLastIndex(state.partitions, parentId) + 1;
+                order = getLastIndex(state.partitions, destinationId) + 1;
                 // console.log('INSTEAD', order);
               } else {
                 // console.log('FIRST INDEX', order);
@@ -468,9 +447,9 @@ export const App: React.FC = () => {
             const demotion: TreePartitionDemotion = {
               destinationPartitionId:
                 activeId === overId
-                  ? parentInfo.partitionId!
+                  ? destInfo.partitionId!
                   : overInfo.partitionId!,
-              parentId: parentInfo.type === 'partition' ? null : parentId,
+              parentId: destInfo.type === 'partition' ? null : destinationId,
               order,
             };
 
@@ -487,7 +466,7 @@ export const App: React.FC = () => {
         else {
           if (isTopLevelResult) {
             // Node promotion
-            let order = getIndex(state.partitions, parentId, overId);
+            let order = getIndex(state.partitions, destinationId, overId);
             const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
 
             if (order < 0) {
@@ -514,7 +493,7 @@ export const App: React.FC = () => {
             );
             await loadHeaders();
           } else {
-            const overIndex = getIndex(state.partitions, parentId, overId);
+            const overIndex = getIndex(state.partitions, destinationId, overId);
             const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
 
             let order =
@@ -525,7 +504,7 @@ export const App: React.FC = () => {
 
             if (overIndex < 0) {
               const parentPartition = findItemLocation(
-                parentId,
+                destinationId,
                 state.partitions,
               );
               const overPartition = findItemLocation(overId, state.partitions);
@@ -534,46 +513,25 @@ export const App: React.FC = () => {
               const overPartitionOrder = overPartition?.order ?? 0;
 
               if (parentPartitionOrder < overPartitionOrder) {
-                order = getLastIndex(state.partitions, parentId) + 1;
-              } else if (overId === parentId) {
+                order = getLastIndex(state.partitions, destinationId) + 1;
+              } else if (overId === destinationId) {
                 order = 0;
               } else {
-                const partition = state.partitions.find(
-                  (p) => p.id == activeInfo.partitionId,
+                order = getAncestorIndex(
+                  state.partitions,
+                  activeInfo.partitionId,
+                  activeInfo.parentId,
+                  destinationId,
                 );
-
-                let ancestorId: string | null | undefined = activeInfo.parentId;
-
-                do {
-                  const ancestor = partition?.nodes.find(
-                    (n) => n.id == ancestorId,
-                  );
-
-                  if (ancestor?.id === parentId) {
-                    order =
-                      ancestor.childrenIds.findIndex((i) => i === parentId) + 1;
-                  }
-
-                  if (ancestor?.parentId === null) {
-                    order =
-                      getIndex(
-                        state.partitions,
-                        ancestor?.partitionId,
-                        ancestor?.id,
-                      ) + 1;
-                  }
-
-                  ancestorId = ancestor?.parentId;
-                } while (order == -1);
               }
             }
 
             const relocation: TreeNodeRelocation = {
               destinationPartitionId:
                 activeId === overId
-                  ? parentInfo.partitionId!
+                  ? destInfo.partitionId!
                   : overInfo.partitionId!,
-              parentId: parentInfo.type === 'partition' ? null : parentId,
+              parentId: destInfo.type === 'partition' ? null : destinationId,
               order,
             };
 
@@ -653,13 +611,18 @@ export const App: React.FC = () => {
               return Promise.resolve(true);
             },
             onDragEnd: async (activeId, overId, parentId, delta) => {
+              const destinationId = parentId ?? current?.featured?.id;
+
               const activeInfo = findItemLocation(activeId, state.partitions);
               const overInfo = findItemLocation(overId, state.partitions);
-              const parentInfo = findItemLocation(parentId, state.partitions);
+              const parentInfo = findItemLocation(
+                destinationId,
+                state.partitions,
+              );
 
               const overIndex = getIndex(
                 state.partitions,
-                parentId ?? current?.featured?.id,
+                destinationId,
                 overId,
               );
               const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
@@ -669,49 +632,22 @@ export const App: React.FC = () => {
                 (activeInfo.parentId === overInfo.parentId ? 0 : adjust);
 
               if (overIndex < 0) {
-                const partition = state.partitions.find(
-                  (p) => p.id == activeInfo.partitionId,
-                );
-
-                let ancestorId: string | null | undefined = activeInfo.parentId;
-
-                if (ancestorId) {
-                  let count = 0;
-
-                  do {
-                    const ancestor = partition?.nodes.find(
-                      (n) => n.id == ancestorId,
-                    );
-
-                    if (ancestor?.id === parentId) {
-                      order =
-                        ancestor.childrenIds.findIndex((i) => i === parentId) +
-                        1;
-                    }
-
-                    if (ancestor?.parentId === null) {
-                      order =
-                        getIndex(
-                          state.partitions,
-                          ancestor?.partitionId,
-                          ancestor?.id,
-                        ) + 1;
-                    }
-
-                    ancestorId = ancestor?.parentId;
-
-                    if (++count > 10) {
-                      console.log('stuck');
-                    }
-                  } while (order == -1);
+                if (activeInfo.parentId) {
+                  order = getAncestorIndex(
+                    state.partitions,
+                    activeInfo.partitionId,
+                    activeInfo.parentId,
+                    destinationId,
+                  );
                 } else {
-                  order = getLastIndex(state.partitions, parentId) + 1;
+                  order = getLastIndex(state.partitions, destinationId) + 1;
                 }
               }
 
               const relocation: TreeNodeRelocation = {
                 destinationPartitionId: activeInfo.partitionId!,
-                parentId: parentInfo.type === 'partition' ? null : parentId,
+                parentId:
+                  parentInfo.type === 'partition' ? null : destinationId,
                 order,
               };
 
@@ -723,10 +659,6 @@ export const App: React.FC = () => {
                 relocation,
               );
               await loadHeaders();
-
-              // apis.itemApi
-              //   .Relocate(current.token!, activeId, overId, parentId)
-              //   .then(() => loadHeader(current.partitionId!))
 
               return true;
             },
@@ -1012,6 +944,40 @@ function getIndex(
   }
 
   return -1;
+}
+
+function getAncestorIndex(
+  partitions: Partition[] | undefined,
+  partitionId: string | undefined,
+  ancestorId: string | undefined,
+  targetId: string,
+): number {
+  const partition = partitions?.find((p) => p.id === partitionId);
+
+  do {
+    const ancestor = partition?.nodes.find((n) => n.id == ancestorId);
+
+    if (ancestor && ancestor?.id === targetId) {
+      const order = ancestor.parentId
+        ? getIndex(partitions, ancestor.parentId, ancestor.id)
+        : getIndex(partitions, ancestor.partitionId, ancestor.id);
+
+      return order + 1;
+    }
+
+    // Top-level (partitions) have been reached
+    if (ancestor?.parentId === null) {
+      return getIndex(partitions, ancestor?.partitionId, ancestor?.id) + 1;
+    }
+
+    if (ancestorId === ancestor?.parentId) {
+      break;
+    }
+
+    ancestorId = ancestor?.parentId;
+  } while (ancestorId);
+
+  return 0;
 }
 
 function getLastIndex(
