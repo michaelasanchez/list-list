@@ -27,6 +27,7 @@ public class NodeMapper
                 Label = entity.Label,
                 Description = entity.Description,
                 Complete = entity.Complete,
+                Checklist = entity.Checklist,
                 CompletedOn = entity.CompletedOn,
                 Left = entity.Left,
                 Right = entity.Right

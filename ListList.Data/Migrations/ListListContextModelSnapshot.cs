@@ -28,6 +28,9 @@ namespace ListList.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("Checklist")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("Complete")
                         .HasColumnType("bit");
 
@@ -75,6 +78,9 @@ namespace ListList.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("Checklist")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Complete")
                         .HasColumnType("bit");
 
                     b.Property<DateTimeOffset>("Created")

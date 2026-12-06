@@ -95,14 +95,32 @@ public class PartitionRepository(ListListContext context, IMapper mapper) : Base
             .SingleAsync(z => z.Id == partitionId);
 
         var updateChecklist = resource.Checklist is not null && resource.Checklist.Value != entity.Checklist;
+        var updateComplete = resource.Complete is not null && resource.Complete.Value != entity.Complete;
         var updateLabel = resource.Label is not null && resource.Label != entity.Label;
         var updateDescription = resource.Description is not null && resource.Description != entity.Description;
 
-        if (updateChecklist || updateLabel || updateDescription)
+        if (updateChecklist || updateComplete || updateLabel || updateDescription)
         {
             if (resource.Checklist is not null)
             {
                 entity.Checklist = resource.Checklist.Value;
+
+                if (updateChecklist)
+                {
+                    var nodes = await _context.Nodes
+                        .Where(node => node.PartitionId == partitionId)
+                        .ToListAsync();
+
+                    foreach (var node in nodes)
+                    {
+                        node.Checklist = entity.Checklist;
+                    }
+                }
+            }
+
+            if (resource.Complete is not null)
+            {
+                entity.Complete = resource.Complete.Value;
             }
 
             if (resource.Label is not null)

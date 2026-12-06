@@ -31,6 +31,8 @@ public class TreeRepository(ListListContext context) : ITreeRepository
             OwnerId = ownerId,
             Label = root.Label ?? string.Empty,
             Description = root.Description ?? string.Empty,
+            Checklist = root.Checklist,
+            Complete = root.Complete,
             Order = order,
         };
 
@@ -100,6 +102,7 @@ public class TreeRepository(ListListContext context) : ITreeRepository
             Label = source.Label,
             Description = source.Description,
             Checklist = source.Checklist,
+            Complete = source.Complete,
             Order = order,
         };
 
@@ -140,6 +143,7 @@ public class TreeRepository(ListListContext context) : ITreeRepository
             PartitionId = destination.Id,
             Label = source.Label,
             Description = source.Description,
+            Checklist = destination.Checklist,
             Left = 1,
             Right = nodes.Count * 2 + 2,
         };
@@ -147,6 +151,7 @@ public class TreeRepository(ListListContext context) : ITreeRepository
         foreach (var node in nodes)
         {
             node.PartitionId = destination.Id;
+            node.Checklist = destination.Checklist;
             node.Left++;
             node.Right++;
         }
@@ -193,6 +198,7 @@ public class TreeRepository(ListListContext context) : ITreeRepository
             foreach (var node in subtree)
             {
                 node.PartitionId = destination.Id;
+                node.Checklist = destination.Checklist;
             }
 
             await InsertSubtree(destination.Id, subtree, parentId, order, subtree.Select(z => z.Id).ToHashSet());
@@ -291,6 +297,7 @@ public class TreeRepository(ListListContext context) : ITreeRepository
             Label = z.Label,
             Description = z.Description,
             Complete = z.Complete,
+            Checklist = z.Checklist,
             CompletedOn = z.CompletedOn,
             Left = z.Left,
             Right = z.Right,

@@ -54,7 +54,8 @@ function buildTreeFromHeaders(
         partitionId: partition.id,
         label: partition.label,
         description: partition.description,
-        isChecklist: partition.checklist,
+        complete: partition.complete,
+        checklist: partition.checklist,
         index: partition.order,
       },
       pending: partition.pending,
@@ -85,6 +86,7 @@ function buildTreeFromItems(
         complete: i.complete,
         completedOn: i.completedOn,
         index: i.index,
+        checklist: i.checklist,
       },
     });
   });

@@ -7,6 +7,7 @@ public class Node
     public string? Description { get; set; }
 
     public bool Complete { get; set; }
+    public bool Checklist { get; set; }
     public DateTimeOffset? CompletedOn { get; set; }
 
     public int Depth { get; set; }

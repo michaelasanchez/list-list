@@ -6,6 +6,7 @@ export interface ApiPartition {
   token?: string;
   order: number;
   checklist: boolean;
+  complete: boolean;
   owned: boolean;
   readonly: boolean;
   label: string;

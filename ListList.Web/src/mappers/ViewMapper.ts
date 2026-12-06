@@ -74,7 +74,6 @@ function map(
 
   treeProps = {
     ...treeProps,
-    checklist: partition?.checklist ?? false,
     readonly: partition?.readonly,
   };
 
@@ -120,7 +119,7 @@ function map(
         id: node.id,
         label: node.label,
         description: node.description,
-        checklist: partition.checklist,
+        checklist: node.checklist,
         readonly: partition.readonly,
         shareLinks: partition.shareLinks,
       };

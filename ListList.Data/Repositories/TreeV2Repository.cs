@@ -63,7 +63,10 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
         var insertionIndex = before is null ? siblings.Count : siblings.IndexOf(before);
         siblings.Insert(insertionIndex, moving);
         moving.Parent = parent;
-        SetPartition(moving, destination.Id);
+        if (source.Partition.Id != destination.Id)
+        {
+            SetPartition(moving, destination.Id, destination.Checklist);
+        }
 
         if (source.Partition.Id != destination.Id)
         {
@@ -128,12 +131,13 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
             OwnerId = ownerId,
             Label = promoted.Entity.Label ?? string.Empty,
             Description = promoted.Entity.Description ?? string.Empty,
-            Checklist = source.Partition.Checklist,
+            Checklist = promoted.Entity.Checklist,
+            Complete = promoted.Entity.Complete,
         };
 
         foreach (var descendant in descendants)
         {
-            SetPartition(descendant, partition.Id);
+            SetPartition(descendant, partition.Id, partition.Checklist);
         }
 
         Reindex(roots);
@@ -201,6 +205,7 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
             Label = source.Label,
             Description = source.Description,
             Checklist = source.Checklist,
+            Complete = source.Complete,
         };
         var copiedRoots = sourceRoots.Select(root => CloneBranch(root, copy.Id, null)).ToList();
         Reindex(copiedRoots);
@@ -236,6 +241,7 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
             PartitionId = destination.Id,
             Label = source.Label,
             Description = source.Description,
+            Checklist = destination.Checklist,
         })
         {
             Parent = parent,
@@ -244,7 +250,7 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
         foreach (var root in sourceRoots)
         {
             root.Parent = wrapper;
-            SetPartition(root, destination.Id);
+            SetPartition(root, destination.Id, destination.Checklist);
         }
 
         var insertionIndex = before is null ? siblings.Count : siblings.IndexOf(before);
@@ -404,6 +410,7 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
             Label = source.Entity.Label,
             Description = source.Entity.Description,
             Complete = source.Entity.Complete,
+            Checklist = source.Entity.Checklist,
             CompletedOn = source.Entity.CompletedOn,
         })
         {
@@ -430,12 +437,13 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
     private static IEnumerable<NodeBranch> Flatten(IEnumerable<NodeBranch> branches)
         => branches.SelectMany(Flatten);
 
-    private static void SetPartition(NodeBranch branch, Guid partitionId)
+    private static void SetPartition(NodeBranch branch, Guid partitionId, bool checklist)
     {
         branch.Entity.PartitionId = partitionId;
+        branch.Entity.Checklist = checklist;
         foreach (var child in branch.Children)
         {
-            SetPartition(child, partitionId);
+            SetPartition(child, partitionId, checklist);
         }
     }
 

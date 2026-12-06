@@ -8,6 +8,7 @@ public class NodeEntity : BaseEntity
     public string? Description { get; set; }
 
     public bool Complete { get; set; } = default;
+    public bool Checklist { get; set; } = default;
     public DateTimeOffset? CompletedOn { get; set; }
 
     public bool Deleted { get; set; } = default;

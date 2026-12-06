@@ -13,9 +13,7 @@ export class NodeApi extends Api {
   };
 
   public Delete = (token: string, nodeId: string): Promise<void> => {
-    this.setActionPath(`${token}/node/${nodeId}`);
-
-    return this.executeDelete(nodeId);
+    return this.executeDelete(`${token}/node/${nodeId}`);
   };
 
   public GetById = (token: string, nodeId: string): Promise<ApiNode> => {
@@ -30,13 +28,13 @@ export class NodeApi extends Api {
     patch: ApiNodePatch,
     recursive?: boolean,
   ): Promise<void> => {
-    this.setActionPath(`${token}/node/${nodeId}`);
+    const actionPath = `${token}/node/${nodeId}`;
 
     if (recursive) {
       this.setQueryParameters({ recursive });
     }
 
-    return this.executePatch(nodeId, patch);
+    return this.executePatch(actionPath, patch);
   };
 
   public Put = (

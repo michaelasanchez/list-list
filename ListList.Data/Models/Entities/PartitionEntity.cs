@@ -7,6 +7,7 @@ public class PartitionEntity : BaseEntity
     public int Order { get; set; } = default;
 
     public bool Checklist { get; set; } = false;
+    public bool Complete { get; set; } = false;
 
     public string Label { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;

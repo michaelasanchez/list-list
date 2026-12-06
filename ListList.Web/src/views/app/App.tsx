@@ -372,13 +372,56 @@ export const App: React.FC = () => {
   const headerActions = React.useMemo<Actions>(
     (): Actions => ({
       ...sharedActions,
+      onCheck: async (itemId) => {
+        const location = findItemLocation(itemId, state.partitions ?? []);
+
+        if (location.type === 'partition' && location.partitionId) {
+          const partition = state.partitions?.find(
+            (item) => item.id === location.partitionId,
+          );
+          if (!partition) return false;
+
+          await apis.headerApi.Patch(location.partitionId, {
+            complete: !partition.complete,
+          });
+          return loadHeader(location.partitionId);
+        }
+
+        if (location.type === 'node' && location.partitionId) {
+          await apis.itemApi.Complete(location.partitionId, itemId);
+          return loadHeader(location.partitionId);
+        }
+
+        return false;
+      },
       custom: ({
-        id: partitionId,
-        checklist,
-      }: {
-        id: string;
-        checklist: boolean;
+        id,
+        checklist: itemChecklist,
+        partitionId,
+        isPartition,
       }): CustomAction[][] => {
+        if (isPartition === false && partitionId) {
+          return [
+            [
+              {
+                label: 'Checklist',
+                icon: itemChecklist ? 'checked' : 'unchecked',
+                fade: !itemChecklist,
+                keepOpen: true,
+                action: () =>
+                  apis.itemApi
+                    .Patch(partitionId, id, { checklist: !itemChecklist }, true)
+                    .then(() => loadHeader(partitionId)),
+              },
+            ],
+          ];
+        }
+
+        const partitionIdValue = id;
+        const checklist =
+          state.partitions?.find((partition) => partition.id === partitionIdValue)
+            ?.checklist ?? false;
+
         return [
           [
             {
@@ -388,38 +431,24 @@ export const App: React.FC = () => {
               keepOpen: true,
               action: () =>
                 apis.headerApi
-                  .Patch(partitionId, { checklist: !checklist })
-                  .then(() => loadHeader(partitionId)),
+                  .Patch(partitionIdValue, { checklist: !checklist })
+                  .then(() => loadHeader(partitionIdValue)),
             },
-            // {
-            //   label: 'Show Completed',
-            //   icon: 'unchecked',
-            //   fade: true,
-            //   keepOpen: true,
-            //   action: () => console.log('show completed'),
-            // },
-            // {
-            //   label: 'Show Dates',
-            //   icon: 'unchecked',
-            //   fade: true,
-            //   keepOpen: true,
-            //   action: () => console.log('show dates'),
-            // },
           ],
           [
             {
               label: 'Delete',
               icon: 'delete',
               action: async () => {
-                await apis.headerApi.Delete(partitionId);
+                await apis.headerApi.Delete(partitionIdValue);
 
                 const header = state.partitions?.find(
-                  (h) => h.id == partitionId,
+                  (h) => h.id == partitionIdValue,
                 );
 
                 dispatch({
                   type: ActionType.FinalizeHeaderDelete,
-                  partitionId,
+                  partitionId: partitionIdValue,
                 });
 
                 if (header) {
@@ -486,7 +515,14 @@ export const App: React.FC = () => {
         return Promise.resolve(false);
       },
     }),
-    [authState.user, current, handleTreeDrop, state.partitions],
+    [
+      apis,
+      authState.user,
+      current,
+      handleTreeDrop,
+      loadHeader,
+      state.partitions,
+    ],
   );
 
   const nodeActions = React.useMemo<Actions | null>(
@@ -495,6 +531,25 @@ export const App: React.FC = () => {
         ? null
         : {
             ...sharedActions,
+            custom: ({ id: nodeId, checklist }) => [
+              [
+                {
+                  label: 'Checklist',
+                  icon: checklist ? 'checked' : 'unchecked',
+                  fade: !checklist,
+                  keepOpen: true,
+                  action: () =>
+                    apis.itemApi
+                      .Patch(
+                        current.token!,
+                        nodeId,
+                        { checklist: !checklist },
+                        true,
+                      )
+                      .then(() => loadHeader(current.token!)),
+                },
+              ],
+            ],
             onCheck: (nodeId) =>
               apis.itemApi
                 .Complete(current.token!, nodeId)
@@ -556,7 +611,7 @@ export const App: React.FC = () => {
               return Promise.resolve(false);
             },
           },
-    [current, handleTreeDrop],
+    [apis, current, handleTreeDrop, loadHeader],
   );
 
   const mainRef = React.useRef<HTMLDivElement>(null);
@@ -578,7 +633,7 @@ export const App: React.FC = () => {
               {vm.featured && (
                 <ItemFeature
                   node={vm.featured}
-                  hooks={headerActions}
+                  hooks={vm.selectedId ? nodeActions ?? undefined : headerActions}
                   onBack={() => {
                     const parent = vm.path?.length
                       ? vm.path[vm.path.length - 1]

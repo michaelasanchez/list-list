@@ -8,6 +8,7 @@ public class PartitionResource
     public int Order { get; set; } = default;
 
     public bool? Checklist { get; set; }
+    public bool? Complete { get; set; }
     public bool? ReadOnly { get; set; }
     public bool? Owned { get; set; }
 

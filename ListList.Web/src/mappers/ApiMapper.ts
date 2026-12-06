@@ -4,7 +4,6 @@ import { Partition, Node, ShareLink } from '../models';
 
 const mapItem = (item: ApiNode, expanded?: string[]): Node => ({
   ...item,
-  completedOn: item.completedOn,
   expanded: expanded ? expanded.includes(item.id) : false,
   pending: false,
 });
@@ -18,6 +17,7 @@ const mapHeader = (header: ApiPartition, expanded?: string[]): Partition => ({
   id: header.id,
   tokens: header.token ? [header.token] : null,
   checklist: header.checklist,
+  complete: header.complete,
   owned: header.owned,
   readonly: header.readonly,
   label: header.label,

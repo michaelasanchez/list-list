@@ -79,6 +79,8 @@ const dropAnimationConfig: DropAnimation = {
 export interface ActionsProps {
   id: string;
   checklist: boolean;
+  partitionId?: string;
+  isPartition?: boolean;
 }
 
 export interface ItemUpdate {
@@ -115,7 +117,6 @@ export interface SortableTreeActions {
 }
 
 export interface Props {
-  checklist?: boolean;
   collapsible?: boolean;
   defaultItems: TreeItems | null;
   indentationWidth?: number;
@@ -127,7 +128,6 @@ export interface Props {
 }
 
 export function SortableTree({
-  checklist,
   collapsible,
   defaultItems,
   indicator = false,
@@ -278,7 +278,9 @@ export function SortableTree({
             : {
               dropdown: actions?.custom?.({
                 id: item.id as string,
-                checklist: data.isChecklist ?? false,
+                checklist: data.checklist ?? false,
+                partitionId: data.partitionId,
+                isPartition: item.id === data.partitionId,
               }),
               onUpdate: (update: ItemUpdate) => {
                 return actions?.onUpdate?.(id, update) ?? Promise.resolve(true);
@@ -290,7 +292,7 @@ export function SortableTree({
               key={id}
               id={id}
               name={`${id}`}
-              checkbox={checklist}
+              checkbox={data.checklist ?? false}
               childCount={children.length}
               collapsed={Boolean(collapsed && children.length)}
               data={data}

@@ -8,7 +8,7 @@ export interface TreeItemData {
   completedOn?: string;
   index: number;
   numbered?: boolean;
-  isChecklist?: boolean;
+  checklist?: boolean;
 }
 
 export interface TreeItem {

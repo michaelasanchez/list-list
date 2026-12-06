@@ -4,6 +4,7 @@ export interface ApiNode {
   description: string;
 
   complete: boolean;
+  checklist: boolean;
   completedOn: string;
 
   depth: number;

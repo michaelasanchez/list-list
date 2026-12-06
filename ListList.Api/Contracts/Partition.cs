@@ -8,6 +8,7 @@ public class Partition
     public int Order { get; set; }
 
     public bool Checklist { get; set; } = false;
+    public bool Complete { get; set; } = false;
     public bool Owned { get; set; } = false;
     public bool Readonly { get; set; } = true;
 

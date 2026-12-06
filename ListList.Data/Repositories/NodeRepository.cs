@@ -31,6 +31,10 @@ public class NodeRepository(ListListContext context, IMapper mapper) : BaseRepos
         var active = _mapper.Map<NodeEntity>(creation);
 
         active.PartitionId = await GetPartitionId(token);
+        active.Checklist = await _context.Partitions
+            .Where(partition => partition.Id == active.PartitionId)
+            .Select(partition => partition.Checklist)
+            .SingleAsync();
         active.Left = 1;
         active.Right = 2;
 
@@ -96,6 +100,7 @@ public class NodeRepository(ListListContext context, IMapper mapper) : BaseRepos
         Label = entity.Label,
         Description = entity.Description,
         Complete = entity.Complete,
+        Checklist = entity.Checklist,
         CompletedOn = entity.CompletedOn,
         Left = entity.Left,
         Right = entity.Right,
@@ -114,10 +119,14 @@ public class NodeRepository(ListListContext context, IMapper mapper) : BaseRepos
 
         var entities = new List<NodeEntity> { active };
 
-        if (recursive is true && active.IsParent())
+        if ((recursive is true || resource.Checklist is not null) && active.IsParent())
         {
             var query = _context.Nodes
-                .Where(z => z.Left > resource.Left && z.Right <= resource.Right && !z.Deleted);
+                .Where(z =>
+                    z.PartitionId == active.PartitionId &&
+                    z.Left > active.Left &&
+                    z.Right < active.Right &&
+                    !z.Deleted);
 
             var descendants = await query.ToListAsync();
 
@@ -134,6 +143,11 @@ public class NodeRepository(ListListContext context, IMapper mapper) : BaseRepos
             if (resource.Description is not null)
             {
                 entity.Description = resource.Description;
+            }
+
+            if (resource.Checklist is not null)
+            {
+                entity.Checklist = resource.Checklist.Value;
             }
 
             if (resource.Complete is not null)
