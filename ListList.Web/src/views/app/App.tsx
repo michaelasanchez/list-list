@@ -21,6 +21,7 @@ import { SlideTransition } from '../../components/slide-transition';
 import {
   SortableTreeActions as Actions,
   SortableTree,
+  TreeDropResult,
 } from '../../components/tree/SortableTree';
 import { ApiNodeCreation, ApiPartitionPut } from '../../contracts';
 import {
@@ -39,9 +40,8 @@ import {
   ShareApi,
   Succeeded,
   TreeApi,
-  TreeNodeRelocation,
-  TreePartitionDemotion,
-  TreePartitionPosition,
+  TreeNodePlacementRequest,
+  TreePartitionPlacementRequest,
 } from '../../network';
 import { config } from '../../shared';
 import { Navbar } from '../Navbar';
@@ -264,6 +264,111 @@ export const App: React.FC = () => {
     [],
   );
 
+  const handleTreeDrop = useCallback(
+    async (
+      drop: TreeDropResult,
+      contentPartitionId?: string,
+      contentRootParentId: string | null = null,
+    ): Promise<Succeeded> => {
+      try {
+        const partitions = state.partitions ?? [];
+        const activeIsPartition = partitions.some(
+          (partition) => partition.id === drop.activeId,
+        );
+
+        if (contentPartitionId !== undefined) {
+          if (activeIsPartition) {
+            throw new Error('A partition cannot be moved within a node tree.');
+          }
+
+          const placement: TreeNodePlacementRequest = {
+            destinationPartitionId: contentPartitionId,
+            parentId: drop.parentId ?? contentRootParentId,
+            beforeNodeId: drop.beforeId,
+          };
+          await apis.treeApi.MoveNode(drop.activeId, placement);
+        } else if (activeIsPartition) {
+          if (drop.parentId === null) {
+            const placement: TreePartitionPlacementRequest = {
+              beforePartitionId: drop.beforeId,
+            };
+            await apis.treeApi.MovePartition(drop.activeId, placement);
+          } else {
+            const parentInfo = findItemLocation(drop.parentId, partitions);
+            if (!parentInfo.partitionId || parentInfo.type === 'unknown') {
+              throw new Error(
+                'The destination tree item could not be resolved.',
+              );
+            }
+
+            const placement: TreeNodePlacementRequest = {
+              destinationPartitionId: parentInfo.partitionId,
+              parentId: parentInfo.type === 'partition' ? null : drop.parentId,
+              beforeNodeId: drop.beforeId,
+            };
+            const wrapperId = await apis.treeApi.DemotePartition(
+              drop.activeId,
+              placement,
+            );
+            dispatch({
+              type: ActionType.RemapExpandedId,
+              nodeId: drop.activeId,
+              replacementId: wrapperId,
+            });
+          }
+        } else {
+          const activeInfo = findItemLocation(drop.activeId, partitions);
+          if (activeInfo.type !== 'node' || !activeInfo.partitionId) {
+            throw new Error('The dragged tree item could not be resolved.');
+          }
+
+          if (drop.parentId === null) {
+            const placement: TreePartitionPlacementRequest = {
+              beforePartitionId: drop.beforeId,
+            };
+            const partitionId = await apis.treeApi.PromoteNode(
+              drop.activeId,
+              placement,
+            );
+            dispatch({
+              type: ActionType.RemapExpandedId,
+              nodeId: drop.activeId,
+              replacementId: partitionId,
+            });
+          } else {
+            const parentInfo = findItemLocation(drop.parentId, partitions);
+            if (!parentInfo.partitionId || parentInfo.type === 'unknown') {
+              throw new Error(
+                'The destination tree item could not be resolved.',
+              );
+            }
+
+            const placement: TreeNodePlacementRequest = {
+              destinationPartitionId: parentInfo.partitionId,
+              parentId: parentInfo.type === 'partition' ? null : drop.parentId,
+              beforeNodeId: drop.beforeId,
+            };
+            await apis.treeApi.MoveNode(drop.activeId, placement);
+          }
+        }
+
+        if (!(await loadHeaders())) {
+          throw new Error('The tree changed, but refreshing it failed.');
+        }
+
+        return true;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'An unexpected error occurred.';
+        showAlert({
+          content: <div role="alert">Tree update failed: {message}</div>,
+        });
+        return false;
+      }
+    },
+    [apis, loadHeaders, showAlert, state.partitions],
+  );
+
   const headerActions = React.useMemo<Actions>(
     (): Actions => ({
       ...sharedActions,
@@ -363,193 +468,7 @@ export const App: React.FC = () => {
           return Promise.resolve(true);
         }
       },
-      onDragEnd: async (activeId, overId, destinationId, delta) => {
-        const activeInfo = findItemLocation(activeId, state.partitions);
-        const overInfo = findItemLocation(overId, state.partitions);
-        const destInfo = findItemLocation(destinationId, state.partitions);
-
-        const isTopLevelResult = destinationId === null;
-        const isActivePartition =
-          state.partitions?.some((p) => p.id === activeId) ?? false;
-
-        // 1. Partition reorder
-        // 2. Partition demotion
-        if (isActivePartition) {
-          if (isTopLevelResult) {
-            // Partition reorder
-            const order = getIndex(
-              state.partitions ?? [],
-              null,
-              overInfo.partitionId!,
-            );
-
-            console.log(
-              'PARTITION REORDER',
-              `${activeId}: ${activeInfo.label}`,
-              `to index: ${order}`,
-            );
-
-            const position: TreePartitionPosition = {
-              order,
-            };
-
-            await apis.treeApi.RelocatePartition(activeId, position);
-            await loadHeaders();
-          } else {
-            // Partition demotion
-            const overIndex = getIndex(state.partitions, destinationId, overId);
-            const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
-
-            let order = overIndex + adjust;
-
-            if (overIndex < 0) {
-              const parentPartition = findItemLocation(
-                destinationId,
-                state.partitions,
-              );
-              const overPartition = findItemLocation(overId, state.partitions);
-
-              // console.log('PARENT PARTITION', parentPartition);
-              // console.log('OVER PARTITION', overPartition);
-
-              const parentPartitionOrder = parentPartition?.order ?? 0;
-              const overPartitionOrder = overPartition?.order ?? 0;
-
-              // if (parentPartitionOrder === overPartitionOrder) {
-              //   console.log('SAVE INDEX (WTF)', order);
-              //   order = 0;
-              // } else
-
-              if (parentPartitionOrder < overPartitionOrder) {
-                // This can occur when a node is being dragged upward and is also
-                //  being introduce to a new partition as the last child
-                // console.log('LAST INDEX', order);
-                order = getLastIndex(state.partitions, destinationId) + 1;
-                // console.log('INSTEAD', order);
-              } else {
-                // console.log('FIRST INDEX', order);
-                order = 0;
-              }
-            }
-
-            // TODO: still don't know if this is needed
-            //  we have to fix the "when child is not found" scenario first
-            // const adjust = delta.y > 0 ? 1 : 0;
-
-            // console.log(
-            //   'PARTITION DEMOTION',
-            //   `${activeId}: ${activeInfo.label}`,
-            //   `\nto parent: ${parentId}: ${parentInfo.label}`,
-            //   `, order: ${order}`,
-            //   // `, order: ${order + adjust} (${order} + ${adjust})`,
-            // );
-
-            const demotion: TreePartitionDemotion = {
-              destinationPartitionId:
-                activeId === overId
-                  ? destInfo.partitionId!
-                  : overInfo.partitionId!,
-              parentId: destInfo.type === 'partition' ? null : destinationId,
-              order,
-            };
-
-            // console.log('DEMOTION', activeId, demotion)
-            await apis.treeApi
-              .DemotePartition(activeId, demotion)
-              .catch((e) => console.error);
-            await loadHeaders();
-          }
-        }
-
-        // 3. Node promotion
-        // 4. Node reorder/relocate
-        else {
-          if (isTopLevelResult) {
-            // Node promotion
-            let order = getIndex(state.partitions, destinationId, overId);
-            const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
-
-            if (order < 0) {
-              order =
-                getIndex(state.partitions, null, overInfo.partitionId!) + 1;
-            }
-
-            console.log(
-              'NODE PROMOTION',
-              `${activeId}: ${activeInfo.label}`,
-              `\nto top-level`,
-              // `order: ${order}`);
-              `\norder: ${order + adjust} (${order} + ${adjust})`,
-            );
-
-            const position: TreePartitionPosition = {
-              order: order + adjust,
-            };
-
-            await apis.treeApi.PromoteNode(
-              activeInfo.partitionId!,
-              activeId,
-              position,
-            );
-            await loadHeaders();
-          } else {
-            const overIndex = getIndex(state.partitions, destinationId, overId);
-            const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
-
-            let order =
-              overIndex +
-              (activeInfo.parentId === overInfo.parentId ? 0 : adjust);
-
-            // console.log('ORDER', order, 'ADJUST', adjust);
-
-            if (overIndex < 0) {
-              const parentPartition = findItemLocation(
-                destinationId,
-                state.partitions,
-              );
-              const overPartition = findItemLocation(overId, state.partitions);
-
-              const parentPartitionOrder = parentPartition?.order ?? 0;
-              const overPartitionOrder = overPartition?.order ?? 0;
-
-              if (parentPartitionOrder < overPartitionOrder) {
-                order = getLastIndex(state.partitions, destinationId) + 1;
-              } else if (overId === destinationId) {
-                order = 0;
-              } else {
-                order = getAncestorIndex(
-                  state.partitions,
-                  activeInfo.partitionId,
-                  activeInfo.parentId,
-                  destinationId,
-                );
-              }
-            }
-
-            const relocation: TreeNodeRelocation = {
-              destinationPartitionId:
-                activeId === overId
-                  ? destInfo.partitionId!
-                  : overInfo.partitionId!,
-              parentId: destInfo.type === 'partition' ? null : destinationId,
-              order,
-            };
-
-            // console.log('POST BODY', relocation);
-
-            await apis.treeApi.RelocateNode(
-              activeInfo.partitionId!,
-              activeId,
-              relocation,
-            );
-            await loadHeaders();
-          }
-        }
-
-        // console.log('========================');
-
-        return true;
-      },
+      onDragEnd: (drop) => handleTreeDrop(drop),
       onUpdate: async (partitionId, update) => {
         const header = state.partitions?.find((h) => h.id == partitionId);
 
@@ -567,7 +486,7 @@ export const App: React.FC = () => {
         return Promise.resolve(false);
       },
     }),
-    [authState.user, current, state.partitions],
+    [authState.user, current, handleTreeDrop, state.partitions],
   );
 
   const nodeActions = React.useMemo<Actions | null>(
@@ -610,58 +529,12 @@ export const App: React.FC = () => {
               }
               return Promise.resolve(true);
             },
-            onDragEnd: async (activeId, overId, parentId, delta) => {
-              const destinationId = parentId ?? current?.featured?.id;
-
-              const activeInfo = findItemLocation(activeId, state.partitions);
-              const overInfo = findItemLocation(overId, state.partitions);
-              const parentInfo = findItemLocation(
-                destinationId,
-                state.partitions,
-              );
-
-              const overIndex = getIndex(
-                state.partitions,
-                destinationId,
-                overId,
-              );
-              const adjust = activeId === overId ? 0 : delta.y > 0 ? 1 : 0;
-
-              let order =
-                overIndex +
-                (activeInfo.parentId === overInfo.parentId ? 0 : adjust);
-
-              if (overIndex < 0) {
-                if (activeInfo.parentId) {
-                  order = getAncestorIndex(
-                    state.partitions,
-                    activeInfo.partitionId,
-                    activeInfo.parentId,
-                    destinationId,
-                  );
-                } else {
-                  order = getLastIndex(state.partitions, destinationId) + 1;
-                }
-              }
-
-              const relocation: TreeNodeRelocation = {
-                destinationPartitionId: activeInfo.partitionId!,
-                parentId:
-                  parentInfo.type === 'partition' ? null : destinationId,
-                order,
-              };
-
-              console.log('POST BODY', relocation);
-
-              await apis.treeApi.RelocateNode(
-                activeInfo.partitionId!,
-                activeId,
-                relocation,
-              );
-              await loadHeaders();
-
-              return true;
-            },
+            onDragEnd: (drop) =>
+              handleTreeDrop(
+                drop,
+                current.partitionId!,
+                current.selectedId,
+              ),
             onUpdate: async (activeId, update) => {
               if (current.partitionId) {
                 const item = getItem(
@@ -683,7 +556,7 @@ export const App: React.FC = () => {
               return Promise.resolve(false);
             },
           },
-    [current],
+    [current, handleTreeDrop],
   );
 
   const mainRef = React.useRef<HTMLDivElement>(null);
@@ -831,81 +704,6 @@ export const App: React.FC = () => {
   }
 };
 
-function normalizeParentId(
-  parentId: string | null,
-  partitions: Partition[],
-): string | null {
-  return partitions.some((partition) => partition.id === parentId)
-    ? null
-    : parentId;
-}
-
-function getReorderedIndex(
-  partitions: Partition[],
-  activeId: string,
-  overId: string,
-): number {
-  const activeIndex = partitions.findIndex(
-    (partition) => partition.id === activeId,
-  );
-  const overIndex = partitions.findIndex(
-    (partition) => partition.id === overId,
-  );
-
-  if (activeIndex < 0 || overIndex < 0) {
-    return 0;
-  }
-
-  return Math.max(0, overIndex + (activeIndex < overIndex ? 1 : 0));
-}
-
-function getNodeRootOrder(
-  partitionId: string,
-  activeId: string,
-  partitions: Partition[],
-): number {
-  return (
-    partitions
-      .find((partition) => partition.id === partitionId)
-      ?.nodes.filter((node) => !node.parentId && node.id !== activeId).length ??
-    0
-  );
-}
-
-function getNodeOrder(
-  partitionId: string,
-  overId: string,
-  activeId: string,
-  parentId: string | null,
-  partitions: Partition[],
-): number {
-  const nodes =
-    partitions.find((partition) => partition.id === partitionId)?.nodes ?? [];
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  const siblings = nodes.filter(
-    (node) => (node.parentId ?? null) === parentId && node.id !== activeId,
-  );
-
-  let targetId: string | null = overId;
-  let target = nodeById.get(targetId);
-
-  while (target && (target.parentId ?? null) !== parentId) {
-    targetId = target.parentId;
-    target = targetId ? nodeById.get(targetId) : undefined;
-  }
-
-  const overIndex = target
-    ? siblings.findIndex((node) => node.id === target.id)
-    : -1;
-
-  if (overIndex < 0) {
-    return siblings.length;
-  }
-
-  // return overIndex;
-  return overIndex + (target?.id === overId ? 0 : 1);
-}
-
 function getItem(
   headers: Partition[],
   partitionId: string,
@@ -914,97 +712,6 @@ function getItem(
   const header = headers?.find((h) => h.id == partitionId);
 
   return header?.nodes?.find((i) => i.id == itemId) ?? null;
-}
-
-function getIndex(
-  partitions: Partition[] | undefined,
-  parentId: string | null | undefined,
-  overId: string,
-): number {
-  if (!partitions?.length) return -1;
-
-  if (!parentId) {
-    return partitions.findIndex((p) => p.id === overId);
-  }
-
-  let parent = partitions?.find((p) => p.id === parentId);
-
-  if (parent) {
-    return parent?.nodes
-      ?.filter((n) => n.depth === 0)
-      .findIndex((n) => n.id === overId);
-  }
-
-  for (const p of partitions) {
-    const parent = p.nodes?.find((n) => n.id === parentId);
-
-    if (parent) {
-      return parent?.childrenIds?.findIndex((c) => c === overId);
-    }
-  }
-
-  return -1;
-}
-
-function getAncestorIndex(
-  partitions: Partition[] | undefined,
-  partitionId: string | undefined,
-  ancestorId: string | undefined,
-  targetId: string,
-): number {
-  const partition = partitions?.find((p) => p.id === partitionId);
-
-  do {
-    const ancestor = partition?.nodes.find((n) => n.id == ancestorId);
-
-    if (ancestor && ancestor?.id === targetId) {
-      const order = ancestor.parentId
-        ? getIndex(partitions, ancestor.parentId, ancestor.id)
-        : getIndex(partitions, ancestor.partitionId, ancestor.id);
-
-      return order + 1;
-    }
-
-    // Top-level (partitions) have been reached
-    if (ancestor?.parentId === null) {
-      return getIndex(partitions, ancestor?.partitionId, ancestor?.id) + 1;
-    }
-
-    if (ancestorId === ancestor?.parentId) {
-      break;
-    }
-
-    ancestorId = ancestor?.parentId;
-  } while (ancestorId);
-
-  return 0;
-}
-
-function getLastIndex(
-  partitions: Partition[] | undefined,
-  parentId: string | null,
-): number {
-  if (!partitions?.length) return -1;
-
-  if (!parentId) {
-    return partitions.length - 1;
-  }
-
-  let parent = partitions?.find((p) => p.id === parentId);
-
-  if (parent) {
-    return parent?.nodes?.filter((n) => n.depth === 0).length - 1;
-  }
-
-  for (const p of partitions) {
-    const parent = p.nodes?.find((n) => n.id === parentId);
-
-    if (parent) {
-      return parent?.childCount - 1;
-    }
-  }
-
-  return -1;
 }
 
 // Helper to find item details

@@ -1,81 +1,72 @@
 import { Api } from '.';
 import { Guid } from '../contracts';
 
-export interface TreeNodeRelocation {
+export interface TreeNodePlacementRequest {
   destinationPartitionId: Guid;
-  parentId?: Guid | null;
-  order: number;
+  parentId: Guid | null;
+  beforeNodeId: Guid | null;
 }
 
-export interface TreePartitionPosition {
-  order: number;
-}
-
-export interface TreePartitionDemotion {
-  destinationPartitionId: Guid;
-  parentId?: Guid | null;
-  order: number;
+export interface TreePartitionPlacementRequest {
+  beforePartitionId: Guid | null;
 }
 
 export class TreeApi extends Api {
   constructor() {
-    super('tree');
+    super('tree/v2');
   }
 
-  public RelocateNode = (
-    token: string,
+  public MoveNode = (
     nodeId: Guid,
-    relocation: TreeNodeRelocation,
+    placement: TreeNodePlacementRequest,
   ): Promise<void> => {
-    this.setActionPath(`${token}/node/${nodeId}/relocate`);
+    this.setActionPath(`nodes/${nodeId}/move`);
 
-    return this.executePost(relocation, null, false);
+    return this.executePost(placement, null, false);
   };
 
   public CopyNode = (
-    token: string,
     nodeId: Guid,
-    relocation: TreeNodeRelocation,
+    placement: TreeNodePlacementRequest,
   ): Promise<Guid> => {
-    this.setActionPath(`${token}/node/${nodeId}/copy`);
+    this.setActionPath(`nodes/${nodeId}/copy`);
 
-    return this.executePost(relocation, null, true);
+    return this.executePost(placement, null, true);
   };
 
   public PromoteNode = (
-    token: string,
     nodeId: Guid,
-    position: TreePartitionPosition,
+    placement: TreePartitionPlacementRequest,
   ): Promise<Guid> => {
-    this.setActionPath(`${token}/node/${nodeId}/promote`);
+    this.setActionPath(`nodes/${nodeId}/promote`);
 
-    return this.executePost(position, null, true);
+    return this.executePost(placement, null, true);
   };
 
-  public RelocatePartition = (
-    token: string,
-    position: TreePartitionPosition,
+  public MovePartition = (
+    partitionId: Guid,
+    placement: TreePartitionPlacementRequest,
   ): Promise<void> => {
-    this.setActionPath(`${token}/partition/relocate`);
+    this.setActionPath(`partitions/${partitionId}/move`);
 
-    return this.executePost(position, null, false);
+    return this.executePost(placement, null, false);
   };
 
   public CopyPartition = (
-    token: string,
-    position: TreePartitionPosition,
+    partitionId: Guid,
+    placement: TreePartitionPlacementRequest,
   ): Promise<Guid> => {
-    this.setActionPath(`${token}/partition/copy`);
+    this.setActionPath(`partitions/${partitionId}/copy`);
 
-    return this.executePost(position, null, true);
+    return this.executePost(placement, null, true);
   };
 
   public DemotePartition = (
-    token: string,
-    demotion: TreePartitionDemotion,
-  ): Promise<void> => {
-    this.setActionPath(`${token}/partition/demote`);
+    partitionId: Guid,
+    placement: TreeNodePlacementRequest,
+  ): Promise<Guid> => {
+    this.setActionPath(`partitions/${partitionId}/demote`);
 
-    return this.executePost(demotion, null, false);
+    return this.executePost(placement, null, true);
   };
 }

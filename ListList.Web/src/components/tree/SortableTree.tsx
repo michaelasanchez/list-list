@@ -86,6 +86,13 @@ export interface ItemUpdate {
   description?: string;
 }
 
+export interface TreeDropResult {
+  activeId: Guid;
+  overId: Guid;
+  parentId: Guid | null;
+  beforeId: Guid | null;
+}
+
 export interface SortableTreeActions {
   custom?: (props: ActionsProps) => CustomAction[][];
   onCheck?: (nodeId: Guid) => Promise<Succeeded>;
@@ -102,7 +109,7 @@ export interface SortableTreeActions {
     overId: Guid,
     parentId: Guid | null,
   ) => Promise<Succeeded>;
-  onDragEnd?: (id: Guid, overId: Guid, parentId: Guid, delta: { x: number; y: number }) => Promise<Succeeded>;
+  onDragEnd?: (drop: TreeDropResult) => Promise<Succeeded>;
   onNavigate?: (partitionId: Guid, nodeId: Guid) => void;
   onUpdate?: (id: Guid, update: ItemUpdate) => Promise<Succeeded>;
 }
@@ -361,15 +368,25 @@ export function SortableTree({
     setOverId((over?.id as string) ?? null);
   }
 
-  function handleDragEnd({ active, over, delta }: DragEndEvent) {
+  async function handleDragEnd({ active, over }: DragEndEvent) {
     resetState();
 
     if (projected && over) {
       const { depth, parentId } = projected;
 
-      dragEndLocal(active.id as string, over.id as string, depth, parentId!);
+      const drop = dragEndLocal(
+        active.id as string,
+        over.id as string,
+        depth,
+        parentId,
+      );
 
-      actions?.onDragEnd?.(active.id as string, over.id as string, parentId!, delta);
+      if (actions?.onDragEnd) {
+        const succeeded = await actions.onDragEnd(drop);
+        if (!succeeded) {
+          setItems(defaultItems);
+        }
+      }
     }
   }
 
@@ -377,8 +394,8 @@ export function SortableTree({
     activeId: Guid,
     overId: Guid,
     depth: number,
-    parentId: Guid,
-  ) {
+    parentId: Guid | null,
+  ): TreeDropResult {
     const clonedItems: FlattenedItem[] = JSON.parse(
       JSON.stringify(flattenTree(items)),
     );
@@ -387,12 +404,25 @@ export function SortableTree({
     const activeIndex = clonedItems.findIndex(({ id }) => id === activeId);
     const activeTreeItem = clonedItems[activeIndex];
 
+    if (activeIndex < 0 || overIndex < 0) {
+      throw new Error('The active or target tree item could not be found.');
+    }
+
     clonedItems[activeIndex] = { ...activeTreeItem, depth, parentId };
 
     const sortedItems = arrayMove(clonedItems, activeIndex, overIndex);
+    const movedIndex = sortedItems.findIndex(({ id }) => id === activeId);
+    const beforeId =
+      sortedItems
+        .slice(movedIndex + 1)
+        .find(
+          (item) => item.depth === depth && item.parentId === parentId,
+        )?.id ?? null;
     const newItems = buildTree(sortedItems);
 
     setItems(newItems);
+
+    return { activeId, overId, parentId, beforeId };
   }
 
   function handleDragCancel() {

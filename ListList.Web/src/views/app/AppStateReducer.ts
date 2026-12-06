@@ -17,6 +17,7 @@ export enum AppStateActionType {
   SetItem,
   SetLoading,
   SetSyncing,
+  RemapExpandedId,
   ToggleExpanded,
 }
 
@@ -36,6 +37,7 @@ export interface AppStateAction {
   index?: number;
   node?: ApiNode;
   nodeId?: string | null;
+  replacementId?: string;
 }
 
 export const AppStateReducer = (
@@ -299,6 +301,21 @@ export const AppStateReducer = (
         expanded: state.expanded.includes(action.nodeId)
           ? filter(state.expanded, (i) => i != action.nodeId)
           : [...state.expanded, action.nodeId],
+      };
+    }
+    case AppStateActionType.RemapExpandedId: {
+      if (!action.nodeId || !action.replacementId) return state;
+
+      const wasExpanded = state.expanded.includes(action.nodeId);
+      const expanded = state.expanded.filter((id) => id !== action.nodeId);
+
+      if (wasExpanded && !expanded.includes(action.replacementId)) {
+        expanded.push(action.replacementId);
+      }
+
+      return {
+        ...state,
+        expanded,
       };
     }
     default:

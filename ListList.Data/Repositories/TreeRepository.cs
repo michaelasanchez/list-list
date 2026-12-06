@@ -34,6 +34,7 @@ public class TreeRepository(ListListContext context) : ITreeRepository
             Order = order,
         };
 
+        // TODO: Preserve root completion state here once partitions support it.
         var offset = root.Left;
 
         foreach (var node in descendants)
