@@ -44,17 +44,6 @@ public partial class Guard : IGuard
         return result;
     }
 
-    public async Task<ValidationResult> AgainstInvalidPartitionRelocation(Guid? userId, string token, int index)
-    {
-        var result = new ValidationResult();
-
-        await partitionValidator.IsOwnedByUser(userId, token, result);
-
-        await partitionValidator.IsValidIndex(userId, index, result);
-
-        return result;
-    }
-
     public async Task<ValidationResult> AgainstInvalidPartitionRestoral(Guid? userId, string token, int? order)
     {
         var result = new ValidationResult();

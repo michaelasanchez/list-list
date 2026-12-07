@@ -13,7 +13,7 @@ export interface TreePartitionPlacementRequest {
 
 export class TreeApi extends Api {
   constructor() {
-    super('tree/v2');
+    super('tree');
   }
 
   public MoveNode = (

@@ -11,6 +11,5 @@ public interface INodeService
     Task<Node> GetNodeById(string token, Guid nodeId);
     Task PatchNode(string token, Guid nodeId, NodePatch patch, bool? recursive);
     Task PutNode(string token, Guid nodeId, NodePut put);
-    Task RelocateNode(string token, Guid activeId, Guid overId, Guid? parentId);
     Task RestoreNode(string token, Guid nodeId, Guid? overId, Guid? parentId);
 }

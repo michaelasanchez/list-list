@@ -37,6 +37,7 @@ builder.Services.AddCors(options =>
             builder
                 .AllowAnyOrigin()
                 .WithOrigins([
+                    "https://listlist.michaelsanchez.dev",
                     "http://localhost:9000",
                     "https://localhost:9000",
                     "http://localhost:9001",

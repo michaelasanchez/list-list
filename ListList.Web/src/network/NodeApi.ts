@@ -47,29 +47,6 @@ export class NodeApi extends Api {
     return this.executePut(put);
   };
 
-  public Relocate = (
-    token: string,
-    nodeId: string,
-    overId: string,
-    parentId: string,
-  ): Promise<void> => {
-    this.setActionPath(`${token}/node/${nodeId}/relocate`);
-
-    return this.executePost({ overId, parentId }, null, false);
-  };
-
-  public Relocate2 = (
-    token: string,
-    nodeId: string,
-    order: number,
-    parentId?: Guid | undefined,
-    partitionId?: Guid | undefined,
-  ): Promise<void> => {
-    this.setActionPath(`${token}/node/${nodeId}/relocate2`);
-
-    return this.executePost({ order, parentId, partitionId }, null, false);
-  };
-
   public Restore = (
     token: string,
     nodeId: string,

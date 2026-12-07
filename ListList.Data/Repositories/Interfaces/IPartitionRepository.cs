@@ -11,6 +11,5 @@ public interface IPartitionRepository
     Task<List<PartitionResource>> GetPartitions(Guid? ownerId);
     Task PatchPartition(string token, PartitionResource patch);
     Task PutPartition(string token, PartitionEntity update);
-    Task RelocatePartition(Guid ownerId, string token, int index);
     Task RestorePartition(Guid value, string token, int? order);
 }

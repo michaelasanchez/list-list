@@ -11,6 +11,5 @@ public interface INodeRepository
     Task<NodeResource> GetNodeById(Guid nodeId);
     Task PatchNode(Guid nodeId, NodeResource resource, bool? recursive);
     Task PutNode(Guid nodeId, NodeEntity put);
-    Task RelocateNode(Guid activeId, Guid overId, Guid? parentId);
     Task RestoreNode(Guid nodeId, Guid? overId, Guid? parentId);
 }

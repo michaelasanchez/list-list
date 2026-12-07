@@ -51,14 +51,6 @@ public class NodeController(INodeService _service) : Controller
         return Ok();
     }
 
-    [HttpPost("{token}/node/{activeId}/relocate")]
-    public async Task<IActionResult> RelocateNode(string token, Guid activeId, NodeRelocation listNodeRelocation)
-    {
-        await _service.RelocateNode(token, activeId, listNodeRelocation.OverId, listNodeRelocation.ParentId);
-
-        return Ok();
-    }
-
     [HttpPost("{token}/node/{nodeId}/restore")]
     public async Task<ActionResult> RestoreNode(string token, Guid nodeId, NodeRestoral? nodeRestoral)
     {

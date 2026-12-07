@@ -11,7 +11,6 @@ public interface IPartitionService
     Task<Guid> CreateNode(string token, NodeCreation creation);
     Task<IEnumerable<Partition>> GetPartitions();
     Task<Partition> GetPartition(string token);
-    Task RelocatePartition(string token, int order);
     Task PatchPartition(string token, PartitionPatch patch);
     Task PutPartition(string token, PartitionPut put);
     Task DeletePartition(string token);

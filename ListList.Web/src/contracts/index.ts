@@ -7,7 +7,6 @@ export * from './enum';
 export * from './patch';
 export * from './post/ApiNodeCreation';
 export * from './post/ApiPartitionCreation';
-export * from './post/ApiPartitionRelocation';
 export * from './post/ApiPartitionRestoral';
 export * from './post/ApiPartitionShare';
 export * from './put';

@@ -131,7 +131,7 @@ public class TreeV2Repository(ListListContext context) : ITreeV2Repository
             OwnerId = ownerId,
             Label = promoted.Entity.Label ?? string.Empty,
             Description = promoted.Entity.Description ?? string.Empty,
-            Checklist = promoted.Entity.Checklist,
+            Checklist = source.Partition.Checklist,
             Complete = promoted.Entity.Complete,
         };
 

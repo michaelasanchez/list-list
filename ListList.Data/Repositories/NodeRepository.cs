@@ -174,40 +174,6 @@ public class NodeRepository(ListListContext context, IMapper mapper) : BaseRepos
         await _context.SaveChangesAsync();
     }
 
-    public async Task RelocateNode(Guid activeId, Guid overId, Guid? parentId)
-    {
-        var active = await _context.Nodes
-            .SingleAsync(z => z.Id == activeId);
-
-        var over = await _context.Nodes
-            .SingleAsync(z => z.Id == overId);
-
-        var useNext = active.Left < over.Left;
-
-        var nextId = await _context.Nodes
-            .Where(z =>
-                z.PartitionId == active.PartitionId &&
-                z.Left > (useNext ? over.Right : active.Right) &&
-                !z.Deleted)
-            .OrderBy(z => z.Left)
-            .Select(z => (Guid?)z.Id)
-            .FirstOrDefaultAsync();
-
-        var relocating = await RemoveNode(active);
-
-        ReindexSubtree(relocating);
-
-        _context.RemoveRange(relocating);
-
-        await _context.SaveChangesAsync();
-
-        await InsertNode(relocating, parentId, activeId == overId || useNext ? nextId : over.Id);
-
-        _context.Nodes.AddRange(relocating);
-
-        await _context.SaveChangesAsync();
-    }
-
     public async Task RestoreNode(Guid nodeId, Guid? overId, Guid? parentId)
     {
         var active = await _context.Nodes.SingleAsync(z => z.Id == nodeId);

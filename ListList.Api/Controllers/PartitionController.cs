@@ -67,14 +67,6 @@ public class PartitionController(IPartitionService _service) : Controller
         return Ok();
     }
 
-    [HttpPost("{token}/relocate")]
-    public async Task<ActionResult> RelocatePartition(string token, PartitionRelocation relocation)
-    {
-        await _service.RelocatePartition(token, relocation.Order);
-
-        return Ok();
-    }
-
     [HttpPost("{token}/restore")]
     public async Task<ActionResult> RestorePartition(string token, PartitionRestoral? restoral)
     {

@@ -52,19 +52,6 @@ public partial class Guard : IGuard
         return result;
     }
 
-    public async Task<ValidationResult> AgainstInvalidNodeRelocation(Guid? userId, string token, Guid nodeId, Guid? parentId)
-    {
-        var result = new ValidationResult();
-
-        await partitionValidator.CanUpdate(userId, token, result);
-
-        await nodeValidator.IsNotDeleted(parentId, result);
-
-        //await nodeValidator.IsValidIndex(destinationParentId, relativeIndex, result);
-
-        return result;
-    }
-
     public async Task<ValidationResult> AgainstInvalidNodeRestoral(Guid? userId, string token, Guid nodeId, Guid? overId, Guid? parentId)
     {
         var result = new ValidationResult();

@@ -11,7 +11,6 @@ public interface IGuard
     Task<ValidationResult> AgainstInvalidPartitionDelete(Guid? userId, string token);
     Task<ValidationResult> AgainstInvalidPartitionGet(Guid? userId, string token);
     Task<ValidationResult> AgainstInvalidPartitionPatch(Guid? userId, string token, PartitionPatch patch);
-    Task<ValidationResult> AgainstInvalidPartitionRelocation(Guid? userId, string token, int index);
     Task<ValidationResult> AgainstInvalidPartitionRestoral(Guid? userId, string token, int? index);
     Task<ValidationResult> AgainstInvalidNodeCreation(Guid? userId, string token);
 
@@ -20,7 +19,6 @@ public interface IGuard
     Task<ValidationResult> AgainstInvalidNodeGet(Guid? userId, string token, Guid nodeId);
     Task<ValidationResult> AgainstInvalidNodePatch(Guid? userId, string token, Guid nodeId);
     Task<ValidationResult> AgainstInvalidNodePut(Guid? userId, string token, Guid nodeId);
-    Task<ValidationResult> AgainstInvalidNodeRelocation(Guid? userId, string token, Guid nodeId, Guid? parentId);
     Task<ValidationResult> AgainstInvalidNodeRestoral(Guid? userId, string token, Guid nodeId, Guid? overId, Guid? parentId);
 
     Task<ValidationResult> AgainstInvalidShare(Guid? userId, string token, PartitionShare share);

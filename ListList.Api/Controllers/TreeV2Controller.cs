@@ -7,7 +7,7 @@ namespace ListList.Api.Controllers;
 
 [ApiController]
 [Authorize]
-[Route("api/tree/v2")]
+[Route("api/tree")]
 public class TreeV2Controller(IUnitOfWork unitOfWork, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpPost("nodes/{nodeId:guid}/move")]

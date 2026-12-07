@@ -153,31 +153,6 @@ public class PartitionRepository(ListListContext context, IMapper mapper) : Base
         await _context.SaveChangesAsync();
     }
 
-    public async Task RelocatePartition(Guid ownerId, string token, int destinationIndex)
-    {
-        var partitionId = await GetPartitionId(token);
-
-        var listPartitions = await _context.Partitions
-            .Where(z => z.OwnerId == ownerId && !z.Deleted)
-            .OrderBy(z => z.Order)
-            .ToListAsync();
-
-        var sourceIndex = listPartitions.FindIndex(z => z.Id == partitionId);
-
-        if (sourceIndex == -1)
-            throw new InvalidOperationException($"ListPartition with ID {partitionId} not found for user {ownerId}");
-
-        var source = listPartitions[sourceIndex];
-
-        listPartitions.RemoveAt(sourceIndex);
-        listPartitions.Insert(destinationIndex, source);
-
-        for (int i = 0; i < listPartitions.Count; i++)
-            listPartitions[i].Order = i;
-
-        await _context.SaveChangesAsync();
-    }
-
     public async Task RestorePartition(Guid ownerId, string token, int? order)
     {
         var partitionId = await GetPartitionId(token);

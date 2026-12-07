@@ -5,7 +5,6 @@ import {
   ApiPartitionRestoral,
   ApiPartitionCreation,
   ApiPartitionPut,
-  ApiPartitionRelocation,
   ApiNodeCreation,
 } from '../contracts';
 
@@ -48,15 +47,6 @@ export class PartitionApi extends Api {
 
   public Put = (id: string, put: ApiPartitionPut): Promise<void> => {
     return this.executePut(put, id);
-  };
-
-  public Relocate = (
-    partitionId: string,
-    relocation: ApiPartitionRelocation
-  ): Promise<void> => {
-    this.setActionPath(`${partitionId}/relocate`);
-
-    return this.executePost(relocation, null, false);
   };
 
   public Restore = (

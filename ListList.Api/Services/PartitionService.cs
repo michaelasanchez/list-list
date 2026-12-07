@@ -92,15 +92,6 @@ public class PartitionService(
         await _unitOfWork.PartitionRepository.PutPartition(token, entityUpdate);
     }
 
-    public async Task RelocatePartition(string token, int index)
-    {
-        var userId = await _userService.GetUserId();
-
-        await InvokeGuard(() => _guard.AgainstInvalidPartitionRelocation(userId, token, index));
-
-        await _unitOfWork.PartitionRepository.RelocatePartition(userId.Value, token, index);
-    }
-
     public async Task RestorePartition(string token, int? order)
     {
         var userId = await _userService.GetUserId();

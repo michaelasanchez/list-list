@@ -74,15 +74,6 @@ public class NodeService(
         await _nodeRepository.PutNode(nodeId, entityPut);
     }
 
-    public async Task RelocateNode(string token, Guid activeId, Guid overId, Guid? parentId)
-    {
-        var userId = await _userService.GetUserId();
-
-        await InvokeGuard(() => _guard.AgainstInvalidNodeRelocation(userId, token, activeId, parentId));
-
-        await _nodeRepository.RelocateNode(activeId, overId, parentId);
-    }
-
     public async Task RestoreNode(string token, Guid nodeId, Guid? overId, Guid? parentId)
     {
         var userId = await _userService.GetUserId();
