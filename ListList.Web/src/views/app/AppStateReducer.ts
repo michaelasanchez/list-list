@@ -9,7 +9,6 @@ export enum AppStateActionType {
   CancelItemCreate,
   FinalizeHeaderDelete,
   FinalizeItemCreate,
-  FinalizeItemDelete,
   InitiateHeaderCreate,
   InitiateItemCreate,
   SetHeader,
@@ -73,17 +72,6 @@ export const AppStateReducer = (
             ? { ...h, nodes: h.nodes.filter((i) => !i.pending) }
             : h,
         ),
-      };
-    }
-    case AppStateActionType.FinalizeItemDelete: {
-      const updatedHeaders = filter(
-        state.partitions,
-        (h) => h.id !== action.partitionId,
-      );
-
-      return {
-        ...state,
-        partitions: updatedHeaders,
       };
     }
     case AppStateActionType.InitiateHeaderCreate: {

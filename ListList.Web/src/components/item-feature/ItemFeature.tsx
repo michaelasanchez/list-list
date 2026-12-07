@@ -1,6 +1,5 @@
 import React from 'react';
 import { ActionDropdown, IconButton, LabelAndDescriptionEditor } from '..';
-import { ApiPartitionPatch } from '../../contracts';
 import { Partition } from '../../models';
 import { SortableTreeActions } from '../tree/SortableTree';
 
@@ -14,7 +13,6 @@ export interface ItemFeatureProps {
   hooks?: SortableTreeActions;
   onBack?: () => void;
   onShare?: () => void;
-  onPatch?: (patch: ApiPartitionPatch) => void;
 }
 
 export const ItemFeature: React.FC<ItemFeatureProps> = (props) => {

@@ -260,8 +260,71 @@ export const App: React.FC = () => {
           ? navigate(partitionId)
           : navigate(partitionId, nodeId);
       },
+      onDelete: async (id, overId, parentId) => {
+        const partitions = state.partitions ?? [];
+        const pendingPartition = partitions.find(
+          (partition) => partition.id === id && partition.pending,
+        );
+
+        if (pendingPartition) {
+          dispatch({ type: ActionType.CancelHeaderCreate });
+          return true;
+        }
+
+        const pendingNodePartition = partitions.find((partition) =>
+          partition.nodes.some((node) => node.id === id && node.pending),
+        );
+
+        if (pendingNodePartition) {
+          dispatch({
+            type: ActionType.CancelItemCreate,
+            partitionId: pendingNodePartition.id,
+          });
+          return true;
+        }
+
+        const location = findItemLocation(id, partitions);
+
+        if (location.type === 'partition' && location.partitionId) {
+          const partition = partitions.find(
+            (item) => item.id === location.partitionId,
+          );
+          if (!partition) return false;
+
+          await apis.headerApi.Delete(location.partitionId);
+          dispatch({
+            type: ActionType.FinalizeHeaderDelete,
+            partitionId: location.partitionId,
+          });
+          showHeaderUndoAlert(partition);
+          return true;
+        }
+
+        if (location.type === 'node' && location.partitionId) {
+          const partition = partitions.find(
+            (item) => item.id === location.partitionId,
+          );
+          if (!partition) return false;
+
+          const token =
+            current?.partitionId === location.partitionId
+              ? current.token
+              : partition.tokens?.[0] ?? location.partitionId;
+          if (!token) return false;
+
+          const item = getItem(partitions, location.partitionId, id);
+          if (!item) return false;
+
+          await apis.itemApi.Delete(token, id);
+          await loadHeader(location.partitionId);
+          showItemUndoAlert(token, item, overId, parentId);
+          return true;
+        }
+
+        return false;
+      },
     }),
-    [],
+    [apis, current, loadHeader, navigate, showAlert, state.partitions],
   );
 
   const handleTreeDrop = useCallback(
@@ -473,30 +536,6 @@ export const App: React.FC = () => {
 
         return loadHeaders();
       },
-      onDelete: async (partitionId) => {
-        if (partitionId == newNodeId) {
-          dispatch({
-            type: ActionType.CancelHeaderCreate,
-          });
-
-          return Promise.resolve(true);
-        } else {
-          await apis.headerApi.Delete(partitionId);
-
-          dispatch({
-            type: ActionType.FinalizeHeaderDelete,
-            partitionId: partitionId,
-          });
-
-          const header = state.partitions?.find((h) => h.id == partitionId);
-
-          if (header) {
-            showHeaderUndoAlert(header);
-          }
-
-          return Promise.resolve(true);
-        }
-      },
       onDragEnd: (drop) => handleTreeDrop(drop),
       onUpdate: async (partitionId, update) => {
         const header = state.partitions?.find((h) => h.id == partitionId);
@@ -561,29 +600,6 @@ export const App: React.FC = () => {
                 overId,
                 parentId,
               }),
-            onDelete: async (activeId, overId, parentId) => {
-              if (activeId == newNodeId) {
-                dispatch({
-                  type: ActionType.CancelItemCreate,
-                  partitionId: current.partitionId!,
-                });
-              } else {
-                await apis.itemApi.Delete(current.token!, activeId);
-
-                loadHeader(current.partitionId!);
-
-                const item = getItem(
-                  state.partitions ?? [],
-                  current.partitionId!,
-                  activeId,
-                );
-
-                if (item) {
-                  showItemUndoAlert(current.token!, item, overId, parentId);
-                }
-              }
-              return Promise.resolve(true);
-            },
             onDragEnd: (drop) =>
               handleTreeDrop(
                 drop,
@@ -641,15 +657,6 @@ export const App: React.FC = () => {
 
                     navigate(parent?.partitionId, parent?.selectedId);
                   }}
-                  onPatch={(patch) =>
-                    // TODO: is this the same as what is on hooks.onUpdate?
-                    //          ANSWER: no.... :'(
-                    //            but we'll get to this later
-                    vm.partitionId &&
-                    apis.headerApi.Patch(vm.partitionId, patch).then(() => {
-                      if (vm.partitionId) loadHeader(vm.partitionId);
-                    })
-                  }
                   onShare={() => setQueryParams({ share: 'true' })}
                 />
               )}
