@@ -79,9 +79,13 @@ export const AppStateReducer = (
         return state;
       }
 
+      const index = Math.max(
+        0,
+        Math.min(action.index ?? state.partitions.length, state.partitions.length),
+      );
       const pendingHeader: Partition = {
         id: newNodeId,
-        order: state.partitions.length,
+        order: index,
         checklist: false,
         complete: false,
         owned: true,
@@ -94,15 +98,12 @@ export const AppStateReducer = (
         tokens: null,
       };
 
-      state.partitions.splice(
-        action.index ?? state.partitions.length,
-        0,
-        pendingHeader,
-      );
+      const partitions = [...state.partitions];
+      partitions.splice(index, 0, pendingHeader);
 
       return {
         ...state,
-        partitions: [...state.partitions],
+        partitions,
       };
     }
     case AppStateActionType.FinalizeHeaderDelete: {
@@ -120,7 +121,11 @@ export const AppStateReducer = (
         return state;
       }
 
-      const activeHeader = state.partitions.find(
+      const partitions = state.partitions.map((header) => ({
+        ...header,
+        nodes: header.nodes.filter((item) => !item.pending),
+      }));
+      const activeHeader = partitions.find(
         (h) => h.id == action.partitionId,
       );
 
@@ -132,18 +137,11 @@ export const AppStateReducer = (
         return state;
       }
 
-      // Remove pending item if exists
-      // (helps when pending item is left in another view)
-      if (activeHeader.nodes.some((i) => i.id == newNodeId)) {
-        activeHeader.nodes = activeHeader.nodes.filter(
-          (i) => i.id != newNodeId,
-        );
-      }
-
       const itemIndex = activeHeader.nodes.findIndex(
         (i) => i.id == action.nodeId,
       );
       const item = activeHeader.nodes[itemIndex];
+      const nodes = [...activeHeader.nodes];
 
       const pending: Node = {
         id: newNodeId,
@@ -152,7 +150,7 @@ export const AppStateReducer = (
         complete: false,
         checklist: false,
         completedOn: '',
-        depth: item?.depth ?? 0,
+        depth: item ? item.depth + (action.asChild ? 1 : 0) : 0,
         index: 0,
         partitionId: action.partitionId,
         isParent: false,
@@ -161,20 +159,20 @@ export const AppStateReducer = (
         descendantCount: 0,
         expanded: false,
         pending: true,
-        parentId: action.asChild ? item?.id : (item?.parentId as string),
+        parentId: action.asChild ? (item?.id ?? null) : (item?.parentId ?? null),
       };
 
       if (itemIndex < 0) {
-        activeHeader.nodes.push(pending);
+        nodes.push(pending);
       } else {
-        activeHeader.nodes.splice(itemIndex, 0, pending);
+        nodes.splice(itemIndex, 0, pending);
       }
 
       return {
         ...state,
-        partitions: state.partitions.map((h) =>
+        partitions: partitions.map((h) =>
           h.id == action.partitionId
-            ? { ...h, nodes: [...activeHeader.nodes] }
+            ? { ...h, nodes }
             : h,
         ),
       };

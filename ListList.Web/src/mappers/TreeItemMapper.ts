@@ -29,7 +29,7 @@ function findById(
     if (node.children?.length) {
       const result = findById(node.children, id);
 
-      if (result) {
+      if (result.item) {
         return {
           item: result.item,
           path: [toPathItem(node), ...result.path],

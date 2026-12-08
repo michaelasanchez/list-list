@@ -35,37 +35,43 @@ export const FloatingUi: React.FC<FloatingUiProps> = (props) => {
   const mode = React.useMemo(() => calcUiMode(props), [props.partitionId]);
 
   const handleCreate = () => {
-    console.log('FloatingUi: handleCreate');
-    const insertIndex = getInsertIndex(props.containerRef.current!);
+    const flattenedItems = flattenTree(props.items);
+    const collapsedItemIds = flattenedItems
+      .filter((i) => i.collapsed)
+      .map((i) => i.id);
+    const remaining = removeChildrenOf(flattenedItems, collapsedItemIds);
+    const insertIndex = getInsertIndex(props.containerRef.current);
+    const target = insertIndex === null ? null : remaining[insertIndex] ?? null;
 
     if (props.partitionId) {
-      // TODO: this one is a toughy. it's all computed state
-      //  hate to do all this twice, but at least it's only on click
-      const flattenedItems = flattenTree(props.items);
-
-      const collapsedItemIds = flattenedItems
-        .filter((i) => i.collapsed)
-        .map((i) => i.id);
-
-      const remaining = removeChildrenOf(flattenedItems, collapsedItemIds);
-
-      const itemId =
-        insertIndex < remaining.length
-          ? (remaining[insertIndex]?.id as string)
-          : null;
-
       props.dispatch({
         type: ActionType.InitiateItemCreate,
         partitionId: props.partitionId,
-        nodeId: itemId ?? props.selectedId,
-        asChild: !itemId,
+        nodeId: target?.id ?? props.selectedId,
+        asChild: !target && Boolean(props.selectedId),
       });
-    } else if (insertIndex !== null) {
-      props.dispatch({
-        type: ActionType.InitiateHeaderCreate,
-        index: insertIndex,
-      });
+      return;
     }
+
+    if (target && target.id !== target.data.partitionId) {
+      props.dispatch({
+        type: ActionType.InitiateItemCreate,
+        partitionId: target.data.partitionId,
+        nodeId: target.id,
+        asChild: false,
+      });
+      return;
+    }
+
+    const partitionIndex = target
+      ? props.items?.findIndex((item) => item.id === target.data.partitionId) ??
+        -1
+      : (props.items?.length ?? 0);
+
+    props.dispatch({
+      type: ActionType.InitiateHeaderCreate,
+      index: partitionIndex >= 0 ? partitionIndex : (props.items?.length ?? 0),
+    });
   };
 
   return (
@@ -93,8 +99,8 @@ export const FloatingUi: React.FC<FloatingUiProps> = (props) => {
   );
 };
 
-function getInsertIndex(view: HTMLElement): number {
-  if (!view) return 0;
+function getInsertIndex(view: HTMLElement | null): number | null {
+  if (!view) return null;
 
   const items = view.querySelectorAll<HTMLLIElement>(
     `.${appStyles.ViewContainer} li`,
@@ -112,38 +118,4 @@ function getInsertIndex(view: HTMLElement): number {
   }
 
   return items.length;
-}
-
-function drawDebugLines(view: HTMLElement) {
-  if (!view) return;
-
-  const rect = view.getBoundingClientRect();
-
-  // addLine(rect, rect.top, 'red');
-  // addLine(rect, rect.top + rect.height / 2, 'red');
-
-  // addLine(rect, 1);
-  addLine(rect, window.innerHeight / 2);
-  // addLine(rect, rect.top + rect.height - 1);
-
-  // Optional: auto-remove after 3 seconds
-  // setTimeout(() => line.remove(), 3000);
-}
-
-function addLine(rect: DOMRect, top: number, color: string = 'green') {
-  const line = document.createElement('div');
-
-  Object.assign(line.style, {
-    position: 'absolute',
-    left: `${rect.left + window.scrollX}px`,
-    top: `${top}px`,
-    width: `${rect.width}px`,
-    height: '1px',
-    background: color,
-    opacity: 0.5,
-    zIndex: '9999',
-    pointerEvents: 'none',
-  });
-
-  document.body.appendChild(line);
 }

@@ -255,11 +255,7 @@ export const App: React.FC = () => {
           nodeId,
         });
       },
-      onNavigate: (partitionId, nodeId) => {
-        partitionId == nodeId
-          ? navigate(partitionId)
-          : navigate(partitionId, nodeId);
-      },
+      onNavigate: (partitionId, nodeId) => navigate(partitionId, nodeId),
       onDelete: async (id, overId, parentId) => {
         const partitions = state.partitions ?? [];
         const pendingPartition = partitions.find(
@@ -324,7 +320,16 @@ export const App: React.FC = () => {
         return false;
       },
     }),
-    [apis, current, loadHeader, navigate, showAlert, state.partitions],
+    [
+      apis,
+      current,
+      loadHeader,
+      navigate,
+      showAlert,
+      showHeaderUndoAlert,
+      showItemUndoAlert,
+      state.partitions,
+    ],
   );
 
   const handleTreeDrop = useCallback(
@@ -335,6 +340,7 @@ export const App: React.FC = () => {
     ): Promise<Succeeded> => {
       try {
         const partitions = state.partitions ?? [];
+        let newParentId: string | null = null;
         const activeIsPartition = partitions.some(
           (partition) => partition.id === drop.activeId,
         );
@@ -349,6 +355,18 @@ export const App: React.FC = () => {
             parentId: drop.parentId ?? contentRootParentId,
             beforeNodeId: drop.beforeId,
           };
+          const destinationParentId = drop.parentId ?? contentRootParentId;
+          if (destinationParentId) {
+            const activeInfo = findItemLocation(drop.activeId, partitions);
+            const parentInfo = findItemLocation(destinationParentId, partitions);
+            if (
+              activeInfo.type === 'node' &&
+              activeInfo.parentId !== destinationParentId &&
+              parentInfo.type === 'node'
+            ) {
+              newParentId = destinationParentId;
+            }
+          }
           await apis.treeApi.MoveNode(drop.activeId, placement);
         } else if (activeIsPartition) {
           if (drop.parentId === null) {
@@ -411,12 +429,24 @@ export const App: React.FC = () => {
               parentId: parentInfo.type === 'partition' ? null : drop.parentId,
               beforeNodeId: drop.beforeId,
             };
+            const activeInfo = findItemLocation(drop.activeId, partitions);
+            if (
+              activeInfo.type === 'node' &&
+              activeInfo.parentId !== drop.parentId &&
+              parentInfo.type === 'node'
+            ) {
+              newParentId = drop.parentId;
+            }
             await apis.treeApi.MoveNode(drop.activeId, placement);
           }
         }
 
         if (!(await loadHeaders())) {
           throw new Error('The tree changed, but refreshing it failed.');
+        }
+
+        if (newParentId && !state.expanded.includes(newParentId)) {
+          dispatch({ type: ActionType.ToggleExpanded, nodeId: newParentId });
         }
 
         return true;
@@ -429,7 +459,14 @@ export const App: React.FC = () => {
         return false;
       }
     },
-    [apis, loadHeaders, showAlert, state.partitions],
+    [
+      apis,
+      createNode,
+      loadHeaders,
+      showAlert,
+      state.expanded,
+      state.partitions,
+    ],
   );
 
   const headerActions = React.useMemo<Actions>(
@@ -524,9 +561,25 @@ export const App: React.FC = () => {
           ],
         ];
       },
-      onCreate: async (label, description, overId) => {
+      onCreate: async (label, description, overId, parentId) => {
+        const pendingNodePartition = state.partitions.find((partition) =>
+          partition.nodes.some(
+            (node) => node.id === newNodeId && node.pending,
+          ),
+        );
+
+        if (pendingNodePartition) {
+          return createNode(pendingNodePartition.id, {
+            label: label ?? '',
+            description: description ?? '',
+            overId,
+            parentId,
+          });
+        }
+
         const order =
-          (state.partitions?.findIndex((h) => h.id == overId) ?? 0) - 1;
+          state.partitions?.find((partition) => partition.id === newNodeId)
+            ?.order ?? state.partitions.length;
 
         await apis.headerApi.CreatePartition({
           label: label ?? '',
@@ -558,9 +611,12 @@ export const App: React.FC = () => {
       apis,
       authState.user,
       current,
+      createNode,
       handleTreeDrop,
       loadHeader,
+      loadHeaders,
       state.partitions,
+      showHeaderUndoAlert,
     ],
   );
 
