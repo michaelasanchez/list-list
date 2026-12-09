@@ -13,6 +13,7 @@ export enum AppStateActionType {
   InitiateItemCreate,
   SetHeader,
   SetHeaders,
+  SetDirectChildren,
   SetItem,
   SetLoading,
   SetSyncing,
@@ -35,6 +36,7 @@ export interface AppStateAction {
   syncing?: boolean;
   index?: number;
   node?: ApiNode;
+  nodes?: ApiNode[];
   nodeId?: string | null;
   replacementId?: string;
 }
@@ -255,6 +257,74 @@ export const AppStateReducer = (
       return {
         ...state,
         partitions: headers,
+      };
+    }
+    case AppStateActionType.SetDirectChildren: {
+      if (!action.partitionId || !action.nodes) {
+        console.error(
+          'AppStateActionType.SetDirectChildren - partitionId and nodes are required.',
+        );
+
+        return state;
+      }
+
+      const partition = state.partitions.find(
+        (header) => header.id == action.partitionId,
+      );
+      if (!partition) return state;
+
+      const updatedChildren = action.nodes.map((node, index) => ({
+        ...ListItemMapper.mapItem(node, state.expanded),
+        index,
+      }));
+      const updatedById = new Map(
+        updatedChildren.map((node) => [node.id, node]),
+      );
+      const nodes = partition.nodes.map(
+        (node) => updatedById.get(node.id) ?? node,
+      );
+      const childrenByParent = new Map<string, Node[]>();
+
+      nodes.forEach((node) => {
+        const key = node.parentId ?? '';
+        const siblings = childrenByParent.get(key) ?? [];
+        siblings.push(node);
+        childrenByParent.set(key, siblings);
+      });
+
+      const orderedNodes: Node[] = [];
+      const visited = new Set<string>();
+      const appendChildren = (parentId: string | null) => {
+        const children = childrenByParent.get(parentId ?? '') ?? [];
+
+        children
+          .map((node, position) => ({ node, position }))
+          .sort(
+            (left, right) =>
+              left.node.index - right.node.index ||
+              left.position - right.position,
+          )
+          .forEach(({ node }) => {
+            if (visited.has(node.id)) return;
+
+            visited.add(node.id);
+            orderedNodes.push(node);
+            appendChildren(node.id);
+          });
+      };
+
+      appendChildren(null);
+      nodes.forEach((node) => {
+        if (!visited.has(node.id)) orderedNodes.push(node);
+      });
+
+      return {
+        ...state,
+        partitions: state.partitions.map((header) =>
+          header.id == action.partitionId
+            ? { ...header, nodes: orderedNodes }
+            : header,
+        ),
       };
     }
     case AppStateActionType.SetLoading: {

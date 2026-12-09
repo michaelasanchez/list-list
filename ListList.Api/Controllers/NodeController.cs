@@ -35,6 +35,17 @@ public class NodeController(INodeService _service) : Controller
         return Ok(listNode);
     }
 
+    [HttpGet("{token}/node")]
+    public async Task<ActionResult<IEnumerable<Node>>> GetDirectChildren(
+        string token,
+        [FromQuery] Guid partitionId,
+        [FromQuery] Guid? nodeId)
+    {
+        var nodes = await _service.GetDirectChildren(token, partitionId, nodeId);
+
+        return Ok(nodes);
+    }
+
     [HttpPatch("{token}/node/{nodeId}")]
     public async Task<ActionResult> PatchNode(string token, Guid nodeId, NodePatch nodePatch, [FromQuery] bool? recursive)
     {

@@ -5,6 +5,7 @@ using ListList.Api.Contracts.Put;
 using ListList.Api.Guards.Interfaces;
 using ListList.Api.Services.Interfaces;
 using ListList.Data.Models.Entities;
+using ListList.Data.Models.Exceptions;
 using ListList.Data.Models.Interfaces;
 using ListList.Data.Models.Resources;
 using ListList.Data.Repositories.Interfaces;
@@ -50,6 +51,23 @@ public class NodeService(
         var node = await _nodeRepository.GetNodeById(nodeId);
 
         return _mapper.Map<Node>(node);
+    }
+
+    public async Task<IEnumerable<Node>> GetDirectChildren(string token, Guid partitionId, Guid? nodeId)
+    {
+        var userId = await _userService.GetUserId();
+
+        await InvokeGuard(() => _guard.AgainstInvalidPartitionGet(userId, token));
+
+        var authorizedPartitionId = await _unitOfWork.PartitionRepository.GetPartitionId(token);
+        if (authorizedPartitionId != partitionId)
+        {
+            throw new ValidationException($"The {nameof(partitionId)} '{partitionId}' does not match the authorized token.");
+        }
+
+        var nodes = await _nodeRepository.GetDirectChildren(partitionId, nodeId);
+
+        return _mapper.Map<IEnumerable<Node>>(nodes);
     }
 
     public async Task PatchNode(string token, Guid nodeId, NodePatch nodePatch, bool? recursive)

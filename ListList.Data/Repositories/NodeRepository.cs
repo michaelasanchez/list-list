@@ -19,10 +19,85 @@ public class NodeRepository(ListListContext context, IMapper mapper) : BaseRepos
         if (node.Complete)
         {
             node.CompletedOn = DateTime.UtcNow;
+
+            if (!node.Deleted)
+            {
+                var nodes = await _context.Nodes
+                    .Where(z => z.PartitionId == node.PartitionId && !z.Deleted)
+                    .OrderBy(z => z.Left)
+                    .ToListAsync();
+
+                MoveCompletedNodeToSiblingBoundary(node, nodes);
+            }
         }
         else
         {
             node.CompletedOn = null;
+        }
+    }
+
+    private static void MoveCompletedNodeToSiblingBoundary(NodeEntity node, List<NodeEntity> nodes)
+    {
+        var start = node.Left;
+        var end = node.Right;
+        var subtreeWidth = end - start + 1;
+        var parent = nodes
+            .Where(z => z.Left < start && z.Right > end)
+            .OrderByDescending(z => z.Left)
+            .FirstOrDefault();
+
+        var siblingLeft = parent?.Left ?? 0;
+        var siblingRight = parent?.Right ?? int.MaxValue;
+        var siblings = new List<NodeEntity>();
+        var previousRight = siblingLeft;
+
+        foreach (var candidate in nodes.Where(z => z.Left > siblingLeft && z.Right < siblingRight))
+        {
+            if (candidate.Left > previousRight)
+            {
+                siblings.Add(candidate);
+                previousRight = candidate.Right;
+            }
+        }
+
+        var firstCompletedSibling = siblings.FirstOrDefault(z => z.Id != node.Id && z.Complete);
+        var subtree = nodes.Where(z => z.Left >= start && z.Right <= end).ToList();
+
+        foreach (var other in nodes.Except(subtree))
+        {
+            if (other.Right > end)
+            {
+                other.Right -= subtreeWidth;
+
+                if (other.Left > end)
+                {
+                    other.Left -= subtreeWidth;
+                }
+            }
+        }
+
+        var insertionPoint = firstCompletedSibling?.Left
+            ?? parent?.Right
+            ?? nodes.Except(subtree).Select(z => (int?)z.Right).Max() + 1
+            ?? 1;
+
+        foreach (var other in nodes.Except(subtree))
+        {
+            if (other.Left >= insertionPoint)
+            {
+                other.Left += subtreeWidth;
+            }
+
+            if (other.Right >= insertionPoint)
+            {
+                other.Right += subtreeWidth;
+            }
+        }
+
+        foreach (var moved in subtree)
+        {
+            moved.Left = insertionPoint + moved.Left - start;
+            moved.Right = insertionPoint + moved.Right - start;
         }
     }
 
@@ -92,6 +167,45 @@ public class NodeRepository(ListListContext context, IMapper mapper) : BaseRepos
             : [];
 
         return MapResource(entity, ancestorIds, descendantIds);
+    }
+
+    public async Task<List<NodeResource>> GetDirectChildren(Guid partitionId, Guid? nodeId)
+    {
+        var nodes = await _context.Nodes
+            .Where(z => z.PartitionId == partitionId && !z.Deleted)
+            .OrderBy(z => z.Left)
+            .ToListAsync();
+
+        var parent = nodeId.HasValue
+            ? nodes.Single(z => z.Id == nodeId.Value)
+            : null;
+
+        var siblingLeft = parent?.Left ?? 0;
+        var siblingRight = parent?.Right ?? int.MaxValue;
+        var children = new List<NodeEntity>();
+        var previousRight = siblingLeft;
+
+        foreach (var candidate in nodes.Where(z => z.Left > siblingLeft && z.Right < siblingRight))
+        {
+            if (candidate.Left > previousRight)
+            {
+                children.Add(candidate);
+                previousRight = candidate.Right;
+            }
+        }
+
+        return children
+            .Select(child =>
+            {
+                var ancestorIds = nodes
+                    .Where(z => z.Left < child.Left && z.Right > child.Right)
+                    .OrderBy(z => z.Left)
+                    .Select(z => z.Id)
+                    .ToList();
+
+                return MapResource(child, ancestorIds, []);
+            })
+            .ToList();
     }
 
     private static NodeResource MapResource(NodeEntity entity, List<Guid> ancestorIds, List<Guid> descendantIds) => new()

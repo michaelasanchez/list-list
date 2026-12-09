@@ -22,6 +22,19 @@ export class NodeApi extends Api {
     return this.executeGet();
   };
 
+  public GetDirectChildren = (
+    token: string,
+    partitionId: Guid,
+    nodeId: Guid | null,
+  ): Promise<ApiNode[]> => {
+    this.setActionPath(`${token}/node`);
+
+    return this.executeGet({
+      partitionId,
+      ...(nodeId ? { nodeId } : {}),
+    });
+  };
+
   public Patch = (
     token: string,
     nodeId: string,

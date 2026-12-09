@@ -53,6 +53,7 @@ const icons = {
   share: Share2,
   remove: X,
   unchecked: Square,
+  up: ChevronUp,
 };
 
 export type IconType = keyof typeof icons;

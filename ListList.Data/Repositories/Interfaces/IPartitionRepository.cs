@@ -7,6 +7,7 @@ public interface IPartitionRepository
 {
     Task CreatePartition(Guid ownerId, PartitionEntity creation, int? order);
     Task DeletePartition(string token);
+    Task<Guid> GetPartitionId(string token);
     Task<PartitionResource> GetPartition(Guid? userId, string token);
     Task<List<PartitionResource>> GetPartitions(Guid? ownerId);
     Task PatchPartition(string token, PartitionResource patch);

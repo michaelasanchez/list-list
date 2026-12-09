@@ -189,6 +189,37 @@ export const App: React.FC = () => {
     [apis],
   );
 
+  const loadDirectChildren = useCallback(
+    async (
+      token: string,
+      partitionId: string,
+      parentId: string | null,
+    ): Promise<Succeeded> => {
+      dispatch({ type: ActionType.SetLoading, loading: true });
+
+      try {
+        const nodes = await apis.itemApi.GetDirectChildren(
+          token,
+          partitionId,
+          parentId,
+        );
+
+        dispatch({
+          type: ActionType.SetDirectChildren,
+          partitionId,
+          nodes,
+        });
+
+        return true;
+      } catch {
+        return false;
+      } finally {
+        dispatch({ type: ActionType.SetLoading, loading: false });
+      }
+    },
+    [apis],
+  );
+
   const createNode = useCallback(
     async (partitionId: string, raw: ApiNodeCreation): Promise<Succeeded> => {
       if (
@@ -645,10 +676,21 @@ export const App: React.FC = () => {
                 },
               ],
             ],
-            onCheck: (nodeId) =>
-              apis.itemApi
-                .Complete(current.token!, nodeId)
-                .then(() => loadItem(current.token!, nodeId)),
+            onCheck: async (nodeId) => {
+              const item = getItem(
+                state.partitions,
+                current.partitionId!,
+                nodeId,
+              );
+              if (!item) return false;
+
+              await apis.itemApi.Complete(current.token!, nodeId);
+              return loadDirectChildren(
+                current.token!,
+                current.partitionId!,
+                item.parentId,
+              );
+            },
             onCreate: (label, description, overId, parentId) =>
               createNode(current.partitionId!, {
                 label,
@@ -683,7 +725,14 @@ export const App: React.FC = () => {
               return Promise.resolve(false);
             },
           },
-    [apis, current, handleTreeDrop, loadHeader],
+    [
+      apis,
+      current,
+      handleTreeDrop,
+      loadDirectChildren,
+      loadHeader,
+      state.partitions,
+    ],
   );
 
   const mainRef = React.useRef<HTMLDivElement>(null);
@@ -706,12 +755,23 @@ export const App: React.FC = () => {
                 <ItemFeature
                   node={vm.featured}
                   hooks={vm.selectedId ? nodeActions ?? undefined : headerActions}
-                  onBack={() => {
-                    const parent = vm.path?.length
-                      ? vm.path[vm.path.length - 1]
-                      : null;
+                  onUp={() => {
+                    if (!vm.partitionId) return;
+                    if (!vm.selectedId) {
+                      navigate();
+                      return;
+                    }
 
-                    navigate(parent?.partitionId, parent?.selectedId);
+                    const selectedNode = getItem(
+                      state.partitions,
+                      vm.partitionId,
+                      vm.selectedId,
+                    );
+
+                    navigate(
+                      vm.token ?? undefined,
+                      selectedNode?.parentId ?? undefined,
+                    );
                   }}
                   onShare={() => setQueryParams({ share: 'true' })}
                 />
@@ -730,7 +790,8 @@ export const App: React.FC = () => {
                 <Spinner animation="border" />
               ) : (
                 <div className={cn(styles.NotFound)}>
-                  {Boolean(vm.token) ? 'List not found' : 'No lists available'}
+                  <div>{Boolean(vm.token) ? 'List not found' : 'No lists available'}</div>
+                  <a className="small" href="/">Go home</a>
                 </div>
               )}
             </Container>

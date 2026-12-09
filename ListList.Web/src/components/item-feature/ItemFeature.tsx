@@ -11,7 +11,7 @@ export type Featured = Pick<
 export interface ItemFeatureProps {
   node: Featured;
   hooks?: SortableTreeActions;
-  onBack?: () => void;
+  onUp?: () => void;
   onShare?: () => void;
 }
 
@@ -36,9 +36,9 @@ export const ItemFeature: React.FC<ItemFeatureProps> = (props) => {
             })}
           />
           <IconButton
-            iconType="backward"
+            iconType="up"
             variant="secondary"
-            onClick={() => props.onBack?.()}
+            onClick={() => props.onUp?.()}
           />
         </>
       ),
