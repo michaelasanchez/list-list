@@ -143,6 +143,26 @@ export const TreeItem = forwardRef<HTMLDivElement, TreeItemProps>(
             )}
           </div>
           <div className={styles.Actions}>
+            {data.externalUrl && (
+              <Action
+                aria-label="Open external link in a new tab"
+                title="Open link"
+                onMouseDownCapture={(e) => e.stopPropagation()}
+                onTouchStartCapture={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  window.open(
+                    data.externalUrl,
+                    '_blank',
+                    'noopener,noreferrer',
+                  );
+                }}
+              >
+                <Icon type="link" />
+              </Action>
+            )}
+
             {/* Checkbox */}
             {checkbox && (
               <Action

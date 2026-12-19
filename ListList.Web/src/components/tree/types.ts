@@ -4,6 +4,7 @@ export interface TreeItemData {
   partitionId: string;
   label: string;
   description: string;
+  externalUrl?: string;
   complete?: boolean;
   completedOn?: string;
   index: number;

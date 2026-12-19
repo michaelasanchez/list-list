@@ -791,25 +791,27 @@ export const App: React.FC = () => {
         ? null
         : {
             ...sharedActions,
-            custom: ({ id: nodeId, checklist }) => [
-              [
-                {
-                  label: 'Checklist',
-                  icon: checklist ? 'checked' : 'unchecked',
-                  fade: !checklist,
-                  keepOpen: true,
-                  action: () =>
-                    apis.itemApi
-                      .Patch(
-                        current.token!,
-                        nodeId,
-                        { checklist: !checklist },
-                        true,
-                      )
-                      .then(() => loadHeader(current.token!)),
-                },
-              ],
-            ],
+            custom: ({ id: nodeId, checklist }) => {
+              return [
+                [
+                  {
+                    label: 'Checklist',
+                    icon: checklist ? 'checked' : 'unchecked',
+                    fade: !checklist,
+                    keepOpen: true,
+                    action: () =>
+                      apis.itemApi
+                        .Patch(
+                          current.token!,
+                          nodeId,
+                          { checklist: !checklist },
+                          true,
+                        )
+                        .then(() => loadHeader(current.token!)),
+                  },
+                ],
+              ];
+            },
             onCheck: async (nodeId) => {
               const item = getItem(
                 state.partitions,

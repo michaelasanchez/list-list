@@ -7,6 +7,53 @@ interface TreeItemWithParentId extends TreeItem {
   parentId: string | null;
 }
 
+const urlPattern =
+  /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:[/?#][^\s<>"']*)?/gi;
+
+function findFirstExternalUrl(label: string, description: string): string | undefined {
+  for (const value of [label, description]) {
+    urlPattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = urlPattern.exec(value)) !== null) {
+      if (match.index > 0 && value[match.index - 1] === '@') continue;
+
+      let candidate = match[0].replace(/[.,!?;:]+$/, '');
+
+      for (const [closing, opening] of [
+        [')', '('],
+        [']', '['],
+        ['}', '{'],
+      ]) {
+        while (
+          candidate.endsWith(closing) &&
+          candidate.split(closing).length > candidate.split(opening).length
+        ) {
+          candidate = candidate.slice(0, -1);
+        }
+      }
+
+      const href = /^https?:\/\//i.test(candidate)
+        ? candidate
+        : `https://${candidate}`;
+
+      try {
+        const url = new URL(href);
+        if (
+          ['http:', 'https:'].includes(url.protocol) &&
+          url.hostname.includes('.')
+        ) {
+          return href;
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  return undefined;
+}
+
 function toPathItem(treeItem: TreeItem): PathItem {
   return {
     selectedId: treeItem.id as string,
@@ -83,6 +130,7 @@ function buildTreeFromItems(
         partitionId: i.partitionId,
         label: i.label,
         description: i.description,
+        externalUrl: findFirstExternalUrl(i.label, i.description),
         complete: i.complete,
         completedOn: i.completedOn,
         index: i.index,
