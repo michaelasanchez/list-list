@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { useCallback, useEffect, useMemo, useReducer } from 'react';
-import { Alert, Container, Spinner } from 'react-bootstrap';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { Alert, Container, Form, Spinner } from 'react-bootstrap';
 import { Router } from 'wouter';
 
 import cn from 'classnames';
@@ -23,6 +23,7 @@ import {
   SortableTree,
   TreeDropResult,
 } from '../../components/tree/SortableTree';
+import { TreeItem, TreeItems } from '../../components/tree/types';
 import { ApiNodeCreation, ApiPartitionPut } from '../../contracts';
 import {
   LocalStorageState,
@@ -45,11 +46,40 @@ import {
 } from '../../network';
 import { config } from '../../shared';
 import { Navbar } from '../Navbar';
+import { SearchResult, SearchResults } from '../search';
 import { FloatingUi } from '../ui';
 import * as styles from './App.module.scss';
 
 const themeKey = 'll-them';
 const cacheKey = 'll-data';
+
+function searchTree(items: TreeItems, query: string): SearchResult[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return [];
+
+  const results: SearchResult[] = [];
+
+  const visit = (nodes: TreeItem[], path: string[]) => {
+    nodes.forEach((item) => {
+      const { label, description, partitionId } = item.data;
+
+      if (`${label}\n${description}`.toLowerCase().includes(normalizedQuery)) {
+        results.push({
+          id: item.id,
+          partitionId,
+          label,
+          description,
+          path,
+        });
+      }
+
+      visit(item.children, [...path, label]);
+    });
+  };
+
+  visit(items, []);
+  return results;
+}
 
 const getDefaultAppState = (localStorage: LocalStorageState): AppState => {
   const defaultState = localStorage.exists()
@@ -66,6 +96,7 @@ const getDefaultAppState = (localStorage: LocalStorageState): AppState => {
 };
 
 export const App: React.FC = () => {
+  const [searchQuery, setSearchQuery] = useState('');
   const authState = useAuth(config.clientId);
   const themeState = useTheme(themeKey);
 
@@ -269,6 +300,11 @@ export const App: React.FC = () => {
     [navState.token, navState.selectedId, state.partitions, state.expanded],
   );
 
+  const searchResults = useMemo(
+    () => searchTree(current.items ?? [], searchQuery),
+    [current.items, searchQuery],
+  );
+
   // Load header if not found from initial load
   useEffect(() => {
     if (!state.syncing && navState.token && !current.partitionId) {
@@ -287,6 +323,15 @@ export const App: React.FC = () => {
         });
       },
       onNavigate: (partitionId, nodeId) => navigate(partitionId, nodeId),
+      // Persist draft placement so rebuilt trees retain it after expand/collapse.
+      onPendingMove: (drop) =>
+        dispatch({
+          type: ActionType.MovePendingItem,
+          nodeId: drop.activeId,
+          // At this view's root, dropped items still belong under the selected node.
+          parentId: drop.parentId ?? current.selectedId,
+          beforeId: drop.beforeId,
+        }),
       onDelete: async (id, overId, parentId) => {
         const partitions = state.partitions ?? [];
         const pendingPartition = partitions.find(
@@ -336,7 +381,7 @@ export const App: React.FC = () => {
           const token =
             current?.partitionId === location.partitionId
               ? current.token
-              : partition.tokens?.[0] ?? location.partitionId;
+              : (partition.tokens?.[0] ?? location.partitionId);
           if (!token) return false;
 
           const item = getItem(partitions, location.partitionId, id);
@@ -372,6 +417,9 @@ export const App: React.FC = () => {
       try {
         const partitions = state.partitions ?? [];
         let newParentId: string | null = null;
+        let directChildrenRefresh:
+          | { token: string; partitionId: string; parentId: string | null }
+          | undefined;
         const activeIsPartition = partitions.some(
           (partition) => partition.id === drop.activeId,
         );
@@ -387,9 +435,33 @@ export const App: React.FC = () => {
             beforeNodeId: drop.beforeId,
           };
           const destinationParentId = drop.parentId ?? contentRootParentId;
+          const activeInfo = findItemLocation(drop.activeId, partitions);
+          if (
+            activeInfo.type === 'node' &&
+            activeInfo.partitionId === contentPartitionId &&
+            activeInfo.parentId === destinationParentId
+          ) {
+            const partition = partitions.find(
+              (item) => item.id === contentPartitionId,
+            );
+            const token =
+              current?.partitionId === contentPartitionId
+                ? current.token
+                : (partition?.tokens?.[0] ?? partition?.id);
+            if (token) {
+              directChildrenRefresh = {
+                token,
+                partitionId: contentPartitionId,
+                parentId: destinationParentId,
+              };
+            }
+          }
+
           if (destinationParentId) {
-            const activeInfo = findItemLocation(drop.activeId, partitions);
-            const parentInfo = findItemLocation(destinationParentId, partitions);
+            const parentInfo = findItemLocation(
+              destinationParentId,
+              partitions,
+            );
             if (
               activeInfo.type === 'node' &&
               activeInfo.parentId !== destinationParentId &&
@@ -418,6 +490,10 @@ export const App: React.FC = () => {
               parentId: parentInfo.type === 'partition' ? null : drop.parentId,
               beforeNodeId: drop.beforeId,
             };
+            if (parentInfo.type === 'node') {
+              newParentId = drop.parentId;
+            }
+
             const wrapperId = await apis.treeApi.DemotePartition(
               drop.activeId,
               placement,
@@ -460,7 +536,8 @@ export const App: React.FC = () => {
               parentId: parentInfo.type === 'partition' ? null : drop.parentId,
               beforeNodeId: drop.beforeId,
             };
-            const activeInfo = findItemLocation(drop.activeId, partitions);
+            const destinationParentId =
+              parentInfo.type === 'partition' ? null : drop.parentId;
             if (
               activeInfo.type === 'node' &&
               activeInfo.parentId !== drop.parentId &&
@@ -468,11 +545,40 @@ export const App: React.FC = () => {
             ) {
               newParentId = drop.parentId;
             }
+
+            if (
+              activeInfo.type === 'node' &&
+              activeInfo.partitionId === parentInfo.partitionId &&
+              activeInfo.parentId === destinationParentId
+            ) {
+              const partition = partitions.find(
+                (item) => item.id === activeInfo.partitionId,
+              );
+              const token =
+                current?.partitionId === activeInfo.partitionId
+                  ? current.token
+                  : (partition?.tokens?.[0] ?? partition?.id);
+              if (token) {
+                directChildrenRefresh = {
+                  token,
+                  partitionId: activeInfo.partitionId,
+                  parentId: destinationParentId,
+                };
+              }
+            }
+
             await apis.treeApi.MoveNode(drop.activeId, placement);
           }
         }
 
-        if (!(await loadHeaders())) {
+        if (directChildrenRefresh) {
+          const { token, partitionId, parentId } = directChildrenRefresh;
+          if (!(await loadDirectChildren(token, partitionId, parentId))) {
+            throw new Error(
+              'The tree changed, but refreshing its siblings failed.',
+            );
+          }
+        } else if (!(await loadHeaders())) {
           throw new Error('The tree changed, but refreshing it failed.');
         }
 
@@ -483,7 +589,9 @@ export const App: React.FC = () => {
         return true;
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : 'An unexpected error occurred.';
+          error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred.';
         showAlert({
           content: <div role="alert">Tree update failed: {message}</div>,
         });
@@ -493,6 +601,8 @@ export const App: React.FC = () => {
     [
       apis,
       createNode,
+      current,
+      loadDirectChildren,
       loadHeaders,
       showAlert,
       state.expanded,
@@ -550,8 +660,9 @@ export const App: React.FC = () => {
 
         const partitionIdValue = id;
         const checklist =
-          state.partitions?.find((partition) => partition.id === partitionIdValue)
-            ?.checklist ?? false;
+          state.partitions?.find(
+            (partition) => partition.id === partitionIdValue,
+          )?.checklist ?? false;
 
         return [
           [
@@ -594,9 +705,7 @@ export const App: React.FC = () => {
       },
       onCreate: async (label, description, overId, parentId) => {
         const pendingNodePartition = state.partitions.find((partition) =>
-          partition.nodes.some(
-            (node) => node.id === newNodeId && node.pending,
-          ),
+          partition.nodes.some((node) => node.id === newNodeId && node.pending),
         );
 
         if (pendingNodePartition) {
@@ -608,9 +717,12 @@ export const App: React.FC = () => {
           });
         }
 
+        const existingPartitions = state.partitions.filter(
+          (partition) => !partition.pending,
+        );
         const order =
-          state.partitions?.find((partition) => partition.id === newNodeId)
-            ?.order ?? state.partitions.length;
+          existingPartitions.find((partition) => partition.id === overId)
+            ?.order ?? existingPartitions.length;
 
         await apis.headerApi.CreatePartition({
           label: label ?? '',
@@ -696,14 +808,10 @@ export const App: React.FC = () => {
                 label,
                 description,
                 overId,
-                parentId,
+                parentId: parentId ?? current.selectedId,
               }),
             onDragEnd: (drop) =>
-              handleTreeDrop(
-                drop,
-                current.partitionId!,
-                current.selectedId,
-              ),
+              handleTreeDrop(drop, current.partitionId!, current.selectedId),
             onUpdate: async (activeId, update) => {
               if (current.partitionId) {
                 const item = getItem(
@@ -750,11 +858,34 @@ export const App: React.FC = () => {
           current={current}
           render={(vm) => (
             <Container className={cn(styles.ViewContainer)}>
+              {!vm.token && (
+                <>
+                  <Form.Control
+                    className={styles.SearchInput}
+                    type="search"
+                    aria-label="Search lists and items"
+                    placeholder="Search lists and items"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                  />
+                  {searchQuery.trim() && (
+                    <SearchResults
+                      results={searchResults}
+                      query={searchQuery}
+                      navigate={navigate}
+                      loading={state.loading}
+                      syncing={state.syncing}
+                    />
+                  )}
+                </>
+              )}
               {vm.path && <Breadcrumbs path={vm.path} navigate={navigate} />}
               {vm.featured && (
                 <ItemFeature
                   node={vm.featured}
-                  hooks={vm.selectedId ? nodeActions ?? undefined : headerActions}
+                  hooks={
+                    vm.selectedId ? (nodeActions ?? undefined) : headerActions
+                  }
                   onUp={() => {
                     if (!vm.partitionId) return;
                     if (!vm.selectedId) {
@@ -778,20 +909,30 @@ export const App: React.FC = () => {
               )}
 
               {Boolean(vm.items) ? (
-                <SortableTree
-                  {...vm.treeProps}
-                  defaultItems={vm.items}
-                  actions={
-                    // TODO: typescript
-                    vm.depth === 0 ? headerActions : (nodeActions ?? undefined)
-                  }
-                />
+                searchQuery.trim() && !vm.token ? null : (
+                  <SortableTree
+                    {...vm.treeProps}
+                    defaultItems={vm.items}
+                    actions={
+                      // TODO: typescript
+                      vm.depth === 0
+                        ? headerActions
+                        : (nodeActions ?? undefined)
+                    }
+                  />
+                )
               ) : Boolean(state.loading || state.syncing) ? (
                 <Spinner animation="border" />
               ) : (
                 <div className={cn(styles.NotFound)}>
-                  <div>{Boolean(vm.token) ? 'List not found' : 'No lists available'}</div>
-                  <a className="small" href="/">Go home</a>
+                  <div>
+                    {Boolean(vm.token)
+                      ? 'List not found'
+                      : 'No lists available'}
+                  </div>
+                  <a className="small" href="/">
+                    Go home
+                  </a>
                 </div>
               )}
             </Container>

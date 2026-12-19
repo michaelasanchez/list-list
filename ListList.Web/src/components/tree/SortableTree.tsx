@@ -28,7 +28,6 @@ import { CSS } from '@dnd-kit/utilities';
 import { Actions, CustomAction } from '..';
 import { Guid } from '../../contracts';
 import { Succeeded } from '../../network';
-import { newNodeId } from '../../views';
 import { SortableTreeItem } from './components';
 import { sortableTreeKeyboardCoordinates } from './keyboardCoordinates';
 import type {
@@ -112,6 +111,7 @@ export interface SortableTreeActions {
     parentId: Guid | null,
   ) => Promise<Succeeded>;
   onDragEnd?: (drop: TreeDropResult) => Promise<Succeeded>;
+  onPendingMove?: (drop: TreeDropResult) => void;
   onNavigate?: (partitionId: Guid, nodeId: Guid) => void;
   onUpdate?: (id: Guid, update: ItemUpdate) => Promise<Succeeded>;
 }
@@ -163,16 +163,27 @@ export function SortableTree({
     return finalItems;
   }, [activeId, items]);
 
-  const projected =
+  const activeItem = activeId
+    ? flattenedItems.find(({ id }) => id === activeId)
+    : null;
+  // Pending partitions can reorder at the root, but cannot be nested.
+  const isPendingPartition =
+    activeItem?.pending && activeItem.id === activeItem.data.partitionId;
+
+  const projection =
     activeId && overId
       ? getProjection(
-        flattenedItems,
-        activeId,
-        overId,
-        offsetLeft,
-        indentationWidth,
-      )
+          flattenedItems,
+          activeId,
+          overId,
+          offsetLeft,
+          indentationWidth,
+        )
       : null;
+  const projected =
+    projection && isPendingPartition
+      ? { ...projection, depth: 0, parentId: null }
+      : projection;
 
   const sensorContext = useRef<SensorContext>({
     items: flattenedItems,
@@ -236,10 +247,6 @@ export function SortableTree({
     },
   };
 
-  const activeItem = activeId
-    ? flattenedItems.find(({ id }) => id === activeId)
-    : null;
-
   return (
     <DndContext
       accessibility={{ announcements }}
@@ -259,18 +266,21 @@ export function SortableTree({
           const itemActions: Actions = pending
             ? {
               onUpdate: (update: ItemUpdate) => {
+                const itemIndex = flattenedItems.findIndex(
+                  (flattenedItem) => flattenedItem.id === id,
+                );
                 const overId =
-                  flattenedItems[
-                    Math.min(
-                      flattenedItems.findIndex((i) => i.id == id) + 1,
-                      flattenedItems.length - 1,
-                    )
-                  ].id;
+                  flattenedItems
+                    .slice(itemIndex + 1)
+                    .find(
+                      (flattenedItem) =>
+                        flattenedItem.parentId === item.parentId,
+                    )?.id ?? null;
 
                 return actions?.onCreate?.(
                   update.label ?? '',
                   update.description ?? '',
-                  overId == newNodeId ? null : overId,
+                  overId,
                   item.parentId,
                 ) ?? Promise.resolve(true);
               },
@@ -371,6 +381,7 @@ export function SortableTree({
   }
 
   async function handleDragEnd({ active, over }: DragEndEvent) {
+    const draggedItem = flattenedItems.find(({ id }) => id === active.id);
     resetState();
 
     if (projected && over) {
@@ -382,6 +393,11 @@ export function SortableTree({
         depth,
         parentId,
       );
+
+      if (draggedItem?.pending) {
+        actions?.onPendingMove?.(drop);
+        return;
+      }
 
       if (actions?.onDragEnd) {
         const succeeded = await actions.onDragEnd(drop);
@@ -418,7 +434,10 @@ export function SortableTree({
       sortedItems
         .slice(movedIndex + 1)
         .find(
-          (item) => item.depth === depth && item.parentId === parentId,
+          (item) =>
+            !item.pending &&
+            item.depth === depth &&
+            item.parentId === parentId,
         )?.id ?? null;
     const newItems = buildTree(sortedItems);
 

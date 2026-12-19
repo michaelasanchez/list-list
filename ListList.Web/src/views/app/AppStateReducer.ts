@@ -11,6 +11,7 @@ export enum AppStateActionType {
   FinalizeItemCreate,
   InitiateHeaderCreate,
   InitiateItemCreate,
+  MovePendingItem,
   SetHeader,
   SetHeaders,
   SetDirectChildren,
@@ -31,6 +32,7 @@ export interface AppStateAction {
   creation?: ApiNodeCreation;
   partition?: ApiPartition;
   partitionId?: string | null;
+  parentId?: string | null;
   headers?: ApiPartition[];
   loading?: boolean;
   syncing?: boolean;
@@ -39,6 +41,7 @@ export interface AppStateAction {
   nodes?: ApiNode[];
   nodeId?: string | null;
   replacementId?: string;
+  beforeId?: string | null;
 }
 
 export const AppStateReducer = (
@@ -176,6 +179,83 @@ export const AppStateReducer = (
           h.id == action.partitionId
             ? { ...h, nodes }
             : h,
+        ),
+      };
+    }
+    case AppStateActionType.MovePendingItem: {
+      if (!action.nodeId) return state;
+
+      const pendingPartition = state.partitions.find(
+        (partition) => partition.id === action.nodeId && partition.pending,
+      );
+      if (pendingPartition) {
+        const partitions = state.partitions.filter(
+          (partition) => partition.id !== action.nodeId,
+        );
+        const beforeIndex =
+          action.beforeId == null
+            ? -1
+            : partitions.findIndex(
+                (partition) => partition.id === action.beforeId,
+              );
+        const insertIndex =
+          beforeIndex < 0 ? partitions.length : beforeIndex;
+
+        return {
+          ...state,
+          partitions: [
+            ...partitions.slice(0, insertIndex),
+            pendingPartition,
+            ...partitions.slice(insertIndex),
+          ],
+        };
+      }
+
+      const owner = state.partitions.find((partition) =>
+        partition.nodes.some(
+          (node) => node.id === action.nodeId && node.pending,
+        ),
+      );
+      if (!owner) return state;
+
+      const nodes = owner.nodes.filter((node) => node.id !== action.nodeId);
+      const parent = action.parentId
+        ? nodes.find((node) => node.id === action.parentId)
+        : undefined;
+      const pendingNode = owner.nodes.find(
+        (node) => node.id === action.nodeId,
+      );
+      if (!pendingNode || (action.parentId && !parent)) return state;
+      const movedNode: Node = {
+        ...pendingNode,
+        parentId: parent?.id ?? null,
+        depth: parent ? parent.depth + 1 : 0,
+      };
+      const beforeIndex =
+        action.beforeId == null
+          ? -1
+          : nodes.findIndex((node) => node.id === action.beforeId);
+      let insertIndex = beforeIndex;
+
+      if (insertIndex < 0 && parent) {
+        const parentIndex = nodes.findIndex((node) => node.id === parent.id);
+        insertIndex = parentIndex + 1;
+        while (
+          insertIndex < nodes.length &&
+          nodes[insertIndex].depth > parent.depth
+        ) {
+          insertIndex++;
+        }
+      } else if (insertIndex < 0) {
+        insertIndex = nodes.length;
+      }
+
+      nodes.splice(insertIndex, 0, movedNode);
+
+      return {
+        ...state,
+        partitions: state.partitions.map((partition) =>
+          partition.id === owner.id ? { ...partition, nodes } : partition,
         ),
       };
     }

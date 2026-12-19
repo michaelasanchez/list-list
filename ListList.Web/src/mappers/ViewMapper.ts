@@ -78,7 +78,7 @@ function map(
   };
 
   // Surface
-  if (!selectedId && partition) {
+  if (partition && (!selectedId || selectedId === partition.id)) {
     const featured = {
       id: partition.id,
       label: partition.label,

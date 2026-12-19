@@ -143,9 +143,6 @@ export const TreeItem = forwardRef<HTMLDivElement, TreeItemProps>(
             )}
           </div>
           <div className={styles.Actions}>
-            {hooks?.dropdown && (
-              <ActionDropdown actionGroups={hooks.dropdown} variant="none" />
-            )}
             {/* Checkbox */}
             {checkbox && (
               <Action
@@ -174,7 +171,13 @@ export const TreeItem = forwardRef<HTMLDivElement, TreeItemProps>(
                 )}
               </Action>
             )}
-            {/* Collapse */}
+
+            {/* Actions */}
+            {hooks?.dropdown && (
+              <ActionDropdown actionGroups={hooks.dropdown} variant="none" />
+            )}
+
+            {/* Collapse / Remove */}
             {onCollapse ? (
               <Action
                 onClick={(e) => {

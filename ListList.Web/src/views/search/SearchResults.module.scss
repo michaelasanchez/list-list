@@ -1,0 +1,78 @@
+.SearchResults {
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+}
+
+.SearchResult {
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    padding: 10px 1.5rem;
+    text-align: left;
+
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0.5em;
+    background: rgba(0, 0, 0, 0.05);
+  }
+}
+
+.SearchResultContent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25em;
+}
+
+.SearchResultLabel {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.SearchResultPath {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.25em;
+  width: 100%;
+  font-size: 0.75em;
+  line-height: 1.25;
+}
+
+.SearchResultPathPart {
+  min-width: 0;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.SearchResultPathSeparator {
+  flex: none;
+}
+
+.SearchResultDescription {
+  font-size: 1rem;
+}
+
+.SearchResultMatch {
+  border-radius: 0.15em;
+  background-color: rgba(var(--bs-warning-rgb), 0.35);
+  color: inherit;
+
+  --padding: 0.1em;
+
+  padding: 0 var(--padding);
+  margin: 0 calc(-1 * var(--padding));
+}
+
+.SearchResultPath,
+.SearchResultDescription,
+.SearchEmpty {
+  color: var(--bs-secondary-color);
+}
+
+.SearchEmpty {
+  padding: 0.75em 1em;
+}

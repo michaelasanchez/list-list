@@ -1,6 +1,6 @@
 import { AnimateLayoutChanges, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CSSProperties } from 'react';
+import { CSSProperties, MouseEvent } from 'react';
 
 import { Guid } from '../../../../contracts';
 import { iOS } from '../../utilities';
@@ -33,6 +33,17 @@ export function SortableTreeItem({ id, depth, ...props }: Props) {
     transform: CSS.Translate.toString(transform),
     transition,
   };
+  const handleProps = {
+    ...attributes,
+    ...listeners,
+    ...(props.pending
+      ? {
+          // Keep the draft editor focused so starting a drag doesn't save it on blur.
+          onMouseDown: (event: MouseEvent<HTMLButtonElement>) =>
+            event.preventDefault(),
+        }
+      : {}),
+  };
 
   return (
     <TreeItem
@@ -43,10 +54,7 @@ export function SortableTreeItem({ id, depth, ...props }: Props) {
       ghost={isDragging}
       disableSelection={iOS}
       disableInteraction={isSorting}
-      handleProps={{
-        ...attributes,
-        ...listeners,
-      }}
+      handleProps={handleProps}
       {...props}
     />
   );

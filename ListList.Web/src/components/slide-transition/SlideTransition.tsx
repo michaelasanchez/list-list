@@ -69,7 +69,7 @@ export function SlideTransition<T extends ViewParams>({
     }
 
     prevParams.current = current;
-  }, [current]);
+  }, [current, render]);
 
   const handleTransitionEnd = (e: React.TransitionEvent<HTMLDivElement>) => {
     if (e.propertyName == 'transform') {
