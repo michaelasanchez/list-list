@@ -733,21 +733,43 @@ export const App: React.FC = () => {
         return loadHeaders();
       },
       onDragEnd: (drop) => handleTreeDrop(drop),
-      onUpdate: async (partitionId, update) => {
-        const header = state.partitions?.find((h) => h.id == partitionId);
+      onUpdate: async (itemId, update) => {
+        const location = findItemLocation(itemId, state.partitions ?? []);
 
-        if (header) {
+        if (location.type === 'partition' && location.partitionId) {
+          const partition = state.partitions?.find(
+            (item) => item.id === location.partitionId,
+          );
+          if (!partition) return false;
+
           const put: ApiPartitionPut = {
-            ...header,
+            ...partition,
             ...update,
           };
 
-          return apis.headerApi
-            .Put(partitionId, put)
-            .then(() => loadHeader(partitionId));
+          await apis.headerApi.Put(location.partitionId, put);
+          return loadHeader(location.partitionId);
         }
 
-        return Promise.resolve(false);
+        if (location.type === 'node' && location.partitionId) {
+          const partition = state.partitions?.find(
+            (item) => item.id === location.partitionId,
+          );
+          const node = partition
+            ? getItem(state.partitions, location.partitionId, itemId)
+            : null;
+          const token = partition?.tokens?.[0] ?? partition?.id;
+
+          if (!partition || !node || !token) return false;
+
+          await apis.itemApi.Put(token, itemId, {
+            ...node,
+            ...update,
+          });
+          return loadHeader(location.partitionId);
+        }
+
+        return false;
       },
     }),
     [
@@ -813,6 +835,7 @@ export const App: React.FC = () => {
             onDragEnd: (drop) =>
               handleTreeDrop(drop, current.partitionId!, current.selectedId),
             onUpdate: async (activeId, update) => {
+              console.log('ITEM UPDATE', activeId, update);
               if (current.partitionId) {
                 const item = getItem(
                   state.partitions,
